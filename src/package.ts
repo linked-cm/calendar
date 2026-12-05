@@ -10,7 +10,6 @@ const registration = linkedPackage(calendarPackageName, {
 
 export const {
   getPackageShape,
-  linkedOntology,
   linkedShape,
   linkedUtil,
   packageExports,
