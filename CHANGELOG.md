@@ -1,5 +1,13 @@
 # @linked.cm/calendar
 
+## 0.2.0
+
+### Minor Changes
+
+- [#26](https://github.com/linked-cm/calendar/pull/26) [`93bde92`](https://github.com/linked-cm/calendar/commit/93bde9248981488d1f62db5ef8388dc5adb914b2) Thanks [@carlenmy](https://github.com/carlenmy)! - Support Linked Core 3 and Primitives 2. The calendar keeps its existing Linked
+  package identity, event types, and recurrence behavior. Calendar 0.1.x remains
+  available for applications on Linked Core 2.
+
 ## 0.1.2
 
 ### Patch Changes
