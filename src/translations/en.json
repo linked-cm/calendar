@@ -29,6 +29,7 @@
         { "key": "calendar.cancel", "sourceText": "Cancel" },
         { "key": "calendar.edit", "sourceText": "Edit" },
         { "key": "calendar.eventLocalTime", "sourceText": "{time} · event’s local time", "format": "icu" },
+        { "key": "calendar.dayEvents", "sourceText": "Events: {count}", "format": "icu" },
         { "key": "calendar.directions", "sourceText": "Directions" },
         { "key": "calendar.join", "sourceText": "Join" },
         { "key": "calendar.share", "sourceText": "Share" },

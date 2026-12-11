@@ -66,7 +66,39 @@ describe('@_linked/calendar accessibility contract', () => {
     expect(html).toMatch(/role="tab" aria-selected="true" aria-controls="[^"]+-panel" tabindex="0"/);
     expect(html.match(/role="tab" aria-selected="false" aria-controls="[^"]+-panel" tabindex="-1"/g)).toHaveLength(3);
     expect(html).toMatch(/role="tabpanel" aria-labelledby="[^"]+-month-tab"/);
-    expect(html).toContain('aria-label="Monday, August 3, 2026"');
+    // A day with events says how many; the dots that show them on narrow calendars are hidden from assistive tech.
+    expect(html).toContain('aria-label="Monday, August 3, 2026, Events: 1"');
+    expect(html).toContain('aria-label="Tuesday, August 4, 2026"');
+    expect(html).toMatch(/class="[^"]*mDots[^"]*" aria-hidden="true"/);
+  });
+
+  it('marks the selected view as a solid tab and the others as ghost tabs', () => {
+    const html = renderToStaticMarkup(
+      <Calendar events={[]} view="week" cursor={new Date('2026-08-03T00:00:00.000Z')} labels={labels} onView={() => undefined} onCursor={() => undefined} />,
+    );
+    const tabs = [...html.matchAll(/<button class="([^"]+)"[^>]*role="tab" aria-selected="(true|false)"/g)];
+    expect(tabs).toHaveLength(4);
+    for (const [, cls, selected] of tabs) {
+      expect(cls, `selected=${selected}`).toMatch(selected === 'true' ? /_solid_/ : /_ghost_/);
+    }
+  });
+
+  it('caps a month day at three dots plus a count, and uses the host label for the day name', () => {
+    const day = new Date('2026-08-03T10:00:00.000Z');
+    const events = Array.from({ length: 5 }, (_, i) => ({
+      id: `e${i}`,
+      title: `Event ${i}`,
+      start: new Date(day.getTime() + i * 3600000),
+      end: new Date(day.getTime() + i * 3600000 + 1800000),
+      tz: 'UTC',
+    }));
+    const html = renderToStaticMarkup(
+      <Calendar events={events} view="month" cursor={day} timeZone="UTC" locale="en-US" labels={{ ...labels, dayEvents: (n) => `${n} items` }} onView={() => undefined} onCursor={() => undefined} />,
+    );
+    expect(html).toContain('aria-label="Monday, August 3, 2026, 5 items"');
+    const dots = /<span class="[^"]*mDots[^"]*" aria-hidden="true">(.*?)<\/span><\/button>/.exec(html)?.[1] ?? '';
+    expect(dots.match(/mDayDot/g)).toHaveLength(3);
+    expect(dots).toContain('+2');
   });
 
   it('marks loading and empty views as polite status updates', () => {
