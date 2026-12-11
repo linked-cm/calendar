@@ -44,6 +44,7 @@ export const defaultCalendarText = {
   cancel: sourceText('calendar.cancel'),
   edit: sourceText('calendar.edit'),
   eventLocalTime: sourceText('calendar.eventLocalTime'),
+  dayEvents: sourceText('calendar.dayEvents'),
   directions: sourceText('calendar.directions'),
   join: sourceText('calendar.join'),
   share: sourceText('calendar.share'),

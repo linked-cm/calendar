@@ -42,6 +42,9 @@ export interface CalLabels {
   cancel: string;
   edit: string;
   eventLocalTime: (time: string) => string;
+  /** Added to a month day's accessible name when it has events, e.g. "Events: 2". Optional, so a host's complete
+   *  label set from an earlier version still type-checks; the English default applies when it is absent. */
+  dayEvents?: (n: number) => string;
   directions: string;
   join: string;
   share: string;
@@ -52,6 +55,7 @@ export interface CalLabels {
   confirm: string;
   interactionHint: string;
 }
+const defaultDayEvents = (n: number) => defaultCalendarText.dayEvents.replace('{count}', String(n));
 const DEFAULT_LABELS: CalLabels = {
   today: defaultCalendarText.today,
   previous: defaultCalendarText.previous,
@@ -72,6 +76,7 @@ const DEFAULT_LABELS: CalLabels = {
   cancel: defaultCalendarText.cancel,
   edit: defaultCalendarText.edit,
   eventLocalTime: (time) => defaultCalendarText.eventLocalTime.replace('{time}', time),
+  dayEvents: (n) => defaultDayEvents(n),
   directions: defaultCalendarText.directions,
   join: defaultCalendarText.join,
   share: defaultCalendarText.share,
@@ -185,18 +190,18 @@ export const Calendar: React.FC<CalendarProps> = ({ events, resources, view, cur
         </div>
         <div className={style.views} role="tablist" aria-label={lab.viewSwitcher}>
           {availableViews.map((v, index) => (
-            <Button key={v} id={tabId(v)} type="button" variant="ghost" size="small" role="tab" aria-selected={view === v} aria-controls={panelId} tabIndex={view === v ? 0 : -1} className={style.viewBtn} data-active={view === v || undefined} onClick={() => onView(v)} onKeyDown={(event) => selectViewTab(event, index)}>
+            <Button key={v} id={tabId(v)} type="button" variant={view === v ? 'solid' : 'ghost'} size="small" role="tab" aria-selected={view === v} aria-controls={panelId} tabIndex={view === v ? 0 : -1} className={style.viewBtn} data-active={view === v || undefined} onClick={() => onView(v)} onKeyDown={(event) => selectViewTab(event, index)}>
               {lab.viewName(v)}
             </Button>
           ))}
         </div>
       </header>
 
-      <div id={panelId} role="tabpanel" aria-labelledby={tabId(view)}>
+      <div id={panelId} role="tabpanel" aria-labelledby={tabId(view)} className={style.panel}>
         {loading ? (
           <div className={style.empty} role="status" aria-live="polite">{lab.loading}</div>
         ) : view === 'month' ? (
-          <MonthGrid cursor={cursor} events={events} today={today} tz={timeZone} locale={locale} weekdays={weekdays} more={lab.more} eventLocalTime={lab.eventLocalTime} onSelect={onSelect} onDayOpen={(d) => { onCursor(startOfDay(d)); onView('day'); }} />
+          <MonthGrid cursor={cursor} events={events} today={today} tz={timeZone} locale={locale} weekdays={weekdays} more={lab.more} eventLocalTime={lab.eventLocalTime} dayEvents={lab.dayEvents ?? defaultDayEvents} onSelect={onSelect} onDayOpen={(d) => { onCursor(startOfDay(d)); onView('day'); }} />
         ) : view === 'agenda' ? (
           <Agenda cursor={cursor} events={events} today={today} tz={timeZone} weekdays={weekdays} allDayLabel={lab.allDay} emptyLabel={lab.empty} eventLocalTime={lab.eventLocalTime} locale={locale} onSelect={onSelect} />
         ) : view === 'resource' ? (
@@ -217,7 +222,8 @@ registerPackageExport(Calendar);
 // constrained to its day(s) and never bleeds into neighbours. Bars are lane-stacked per week; overflow
 // past the lane cap becomes a per-day "+N more". Day-keys (YYYY-MM-DD, tz-resolved) drive placement.
 const MONTH_LANE_CAP = 4;
-const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?: string; locale: string; weekdays: string[]; more: (n: number) => string; eventLocalTime: CalLabels['eventLocalTime']; onSelect?: CalEventSelect; onDayOpen?: (d: Date) => void }> = ({ cursor, events, today, tz, locale, weekdays, more, eventLocalTime, onSelect, onDayOpen }) => {
+const MONTH_DOT_CAP = 3;
+const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?: string; locale: string; weekdays: string[]; more: (n: number) => string; eventLocalTime: CalLabels['eventLocalTime']; dayEvents: (n: number) => string; onSelect?: CalEventSelect; onDayOpen?: (d: Date) => void }> = ({ cursor, events, today, tz, locale, weekdays, more, eventLocalTime, dayEvents, onSelect, onDayOpen }) => {
   const days = monthMatrix(cursor);
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
   const todayKey = dayKeyTz(today, tz);
@@ -260,13 +266,24 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
         });
         const visible = placed.filter((p) => p.lane < MONTH_LANE_CAP);
         const hiddenPerDay = week.map((_, di) => placed.filter((p) => p.lane >= MONTH_LANE_CAP && p.s <= di && p.en >= di).length);
+        // Every event on each day, for the narrow layout (dots in place of bars) and the day's accessible name.
+        const onDay = week.map((_, di) => placed.filter((p) => p.s <= di && p.en >= di).sort((a, b) => a.e.start.getTime() - b.e.start.getTime()));
 
         return (
           <div key={wi} className={style.mWeek}>
             {week.map((d, di) => (
-              <Button key={d.toISOString()} type="button" variant="solid" className={style.mCell} data-out={d.getMonth() !== cursor.getMonth() || undefined} data-today={dayKeyLocal(d) === todayKey || undefined} aria-label={d.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} onClick={() => onDayOpen?.(d)}>
+              <Button key={d.toISOString()} type="button" variant="solid" className={style.mCell} data-out={d.getMonth() !== cursor.getMonth() || undefined} data-today={dayKeyLocal(d) === todayKey || undefined} aria-label={`${d.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}${onDay[di].length ? `, ${dayEvents(onDay[di].length)}` : ''}`} onClick={() => onDayOpen?.(d)}>
                 <div className={style.mDate}>{d.getDate()}</div>
                 {hiddenPerDay[di] > 0 && <div className={style.mMore}>{more(hiddenPerDay[di])}</div>}
+                {/* narrow calendars: dots stand in for the bars; the day opens on tap */}
+                {onDay[di].length > 0 && (
+                  <span className={style.mDots} aria-hidden="true">
+                    {onDay[di].slice(0, MONTH_DOT_CAP).map((p) => (
+                      <span key={p.e.id} className={style.mDayDot} style={{ ['--c' as string]: p.e.accent ?? p.e.color ?? 'var(--control-accent)' }} />
+                    ))}
+                    {onDay[di].length > MONTH_DOT_CAP && <span className={style.mDotsMore}>+{onDay[di].length - MONTH_DOT_CAP}</span>}
+                  </span>
+                )}
               </Button>
             ))}
             {/* event bars overlay the cells; pointer-events fall through empty areas so the day still opens */}
@@ -314,8 +331,10 @@ const Agenda: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?:
   }
   if (!groups.length) return <div className={style.empty} role="status">{emptyLabel}</div>;
   const todayKey = dayKeyTz(today, tz);
+  // One time-column width for every row, wider when any row also shows the event's own time.
+  const anyCross = inMonth.some((e) => !e.allDay && isCrossTz(e.start, e.tz, tz));
   return (
-    <div className={style.agenda}>
+    <div className={style.agenda} data-cross={anyCross || undefined}>
       {groups.map((g) => (
         <div key={g.key} className={style.agDay}>
           <div className={style.agDate} data-today={g.key === todayKey || undefined}>

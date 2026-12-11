@@ -240,7 +240,7 @@ export const TimeGrid: React.FC<{
   };
 
   return (
-    <div className={style.tg}>
+    <div className={style.tg} data-days={N}>
       <div className={style.tgHead}>
         <div className={style.tgGutter} />
         {days.map((d, i) => (
@@ -251,7 +251,7 @@ export const TimeGrid: React.FC<{
         ))}
       </div>
       {allDay.placed.length > 0 && (
-        <div className={style.tgAllDay} style={{ gridTemplateColumns: `56px repeat(${N}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${allDay.lanes}, 22px)` }}>
+        <div className={style.tgAllDay} style={{ gridTemplateColumns: `var(--tg-gutter, 56px) repeat(${N}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${allDay.lanes}, 22px)` }}>
           <span className={style.tgAllDayLabel}>{labels.allDay}</span>
           {allDay.placed.map(({ e, startIdx, endIdx, lane }) => (
             <Button key={e.id} type="button" variant="solid" size="small" className={style.tgAllDayEvent} style={{ gridColumn: `${startIdx + 2} / ${endIdx + 3}`, gridRow: lane + 1, ['--c' as string]: e.color ?? 'var(--control-accent)', ['--a' as string]: e.accent ?? e.color ?? 'var(--control-accent)' }} onClick={(ev) => onSelect?.(e, ev.clientX, ev.clientY, ev.currentTarget)} title={e.title}>

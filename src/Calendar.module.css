@@ -68,7 +68,8 @@
   background: var(--bg-hover);
   color: var(--text-primary);
 }
-.title {
+/* two classes: the Heading primitive styles `h2.Root`, which outranks one class */
+.cal .title {
   font-family: var(--heading-font-family);
   font-size: var(--calendar-title-text-size, var(--heading-4-font-size));
   color: var(--text-primary);
@@ -364,7 +365,7 @@
   overflow-y: auto;
 }
 .tgGutter {
-  width: 56px;
+  width: var(--tg-gutter, 56px);
   flex-shrink: 0;
 }
 .tgHour {
@@ -373,6 +374,7 @@
 }
 .tgHourLabel {
   position: absolute;
+  white-space: nowrap;
   top: -7px;
   right: var(--calendar-space-xs, var(--control-gap));
   font-family: var(--calendar-control-font, var(--button-font-family));
@@ -563,6 +565,8 @@
 .pop {
   position: fixed;
   z-index: 71;
+  max-height: calc(100dvh - 16px); /* the placement assumes ~300px; longer content scrolls instead of leaving the screen */
+  overflow-y: auto;
   background: var(--calendar-popover-bg, var(--popover-bg));
   border: 1px solid var(--box-border);
   border-radius: var(--radius-box);
@@ -908,5 +912,256 @@
   }
   .tgConfirm {
     bottom: calc(var(--calendar-space-md, var(--box-gap)) + env(safe-area-inset-bottom, 0px) + var(--calendar-mobile-navigation-clearance, 0px));
+  }
+}
+
+/* ── LINKED Button as a calendar surface ──
+   Day cells, event bars, event cards, agenda rows, view tabs and the popover backdrop are LINKED Buttons (focus
+   ring, press feedback). Button's size and variant rules are compound selectors (`.Root.small`,
+   `.Root.primary.ghost`) that outrank one class, and its base rule ties with one class, so the result would
+   depend on which stylesheet loads last. The calendar therefore sizes them through Button's own custom
+   properties and states their layout with two classes. */
+.cal .mCell {
+  --button-height-md: auto; /* fill the week row */
+  /* 2px on top keeps the date inside --m-date-h, where the first bar starts, whatever the host's spacing */
+  --button-padding-y: 2px;
+  --button-padding-x: var(--calendar-space-2xs, var(--popover-gap));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  white-space: normal;
+  border: 0;
+  border-radius: 0;
+}
+.cal .mCell:not(:last-child):not(:focus-visible) {
+  box-shadow: inset -1px 0 0 var(--box-border); /* the column rule; the focus ring replaces it while focused */
+}
+.cal .mBar {
+  --button-height-sm: var(--m-bar-h);
+  --button-padding-sm-y: 0;
+  --button-padding-sm-x: var(--calendar-space-xs, var(--control-gap));
+  justify-content: flex-start;
+  white-space: nowrap;
+  border: 0;
+  border-radius: var(--list-item-radius);
+}
+.cal .agItem {
+  --button-height-md: auto;
+  --button-padding-y: var(--calendar-space-sm, var(--list-item-gap));
+  --button-padding-x: var(--calendar-space-sm, var(--list-item-gap));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  border-radius: var(--radius-box);
+  min-width: 0;
+}
+.cal .agBar {
+  align-self: stretch;
+}
+.cal .agTime {
+  flex: 0 0 5rem; /* every row's title starts at the same place */
+  min-width: 0;
+}
+.cal .agenda[data-cross] .agTime {
+  flex-basis: 11rem; /* room for the event's own time line */
+}
+.cal .agTitle {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cal .tgEvent {
+  --button-height-sm: auto; /* the inline style sets the height from the event's duration */
+  --button-padding-sm-y: 3px;
+  --button-padding-sm-x: var(--calendar-space-xs, var(--control-gap));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  border: 0;
+  border-radius: var(--list-item-radius);
+}
+.cal .tgEvTitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.cal .tgAllDayEvent {
+  --button-height-sm: 20px;
+  --button-padding-sm-y: 0;
+  --button-padding-sm-x: var(--calendar-space-xs, var(--control-gap));
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+  border: 0;
+  border-radius: var(--list-item-radius);
+}
+.cal .resourceEvent {
+  --button-height-md: auto;
+  --button-padding-y: var(--calendar-space-xs, var(--control-gap));
+  --button-padding-x: var(--calendar-space-xs, var(--control-gap));
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+}
+.cal .popBackdrop {
+  --button-height-md: auto; /* inset: 0 covers the screen; a button height would leave most of it uncovered */
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+/* View tabs: the selected view is a solid tab (its own variant, so no compound rule can hide it); the others are
+   ghost tabs in the muted text colour. */
+.cal .viewBtn {
+  --button-height-sm: auto;
+  --button-padding-sm-y: var(--calendar-space-2xs, var(--popover-gap));
+  --button-padding-sm-x: var(--calendar-space-md, var(--box-gap));
+  border-radius: var(--radius-full);
+}
+.cal .viewBtn:not([data-active]) {
+  --button-primary-bg: var(--calendar-muted-text, var(--typography-auxiliary-color));
+  --button-primary-color: var(--control-text-contrast);
+}
+.cal .viewBtn[data-active] {
+  --button-primary-bg: var(--control-accent);
+  --button-primary-bg-hover: var(--control-accent);
+  --button-primary-color: var(--control-text-contrast);
+  --button-primary-color-hover: var(--control-text-contrast);
+}
+
+/* ── month: dots in place of bars (shown only when the calendar is narrow) ── */
+.mDots {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  margin-top: var(--calendar-space-2xs, var(--popover-gap));
+}
+.mDayDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--c);
+}
+.mDotsMore {
+  font-family: var(--typography-font-family);
+  font-size: var(--calendar-compact-text-size, var(--typography-small-size));
+  line-height: 1;
+  color: var(--text-auxiliary);
+}
+
+/* ── narrow calendars ──
+   Container queries, not viewport ones: the calendar's own width decides, so a calendar beside a sidebar or in a
+   panel adapts the same way as one on a phone. The popover stays outside both containers (it is fixed to the
+   viewport, and a container would become its containing block). */
+.head {
+  container: calendar-head / inline-size;
+}
+.panel {
+  container: calendar / inline-size;
+}
+@container calendar-head (max-width: 639px) {
+  .nav {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .cal .title {
+    order: -1;
+    flex: 1 0 100%;
+    margin: 0;
+    font-size: var(--calendar-narrow-title-text-size, var(--heading-5-font-size));
+  }
+  .views {
+    flex: 1 1 100%;
+  }
+  .cal .viewBtn {
+    flex: 1;
+    --button-padding-sm-x: var(--calendar-space-2xs, var(--popover-gap));
+  }
+}
+@container calendar (max-width: 639px) {
+  /* Month: a day shows its date and up to three dots; tapping the day opens it. */
+  .mBars,
+  .mMore {
+    display: none;
+  }
+  .mDots {
+    display: flex;
+  }
+  .mWeek {
+    min-height: 56px;
+  }
+  .mDate {
+    align-self: center;
+  }
+  .dow {
+    letter-spacing: 0;
+  }
+  /* Week: seven narrow columns keep the title (wrapped, clamped) and drop the time, which the card's position
+     already shows. A single day keeps both. */
+  .tg {
+    --tg-gutter: 44px;
+  }
+  .tgHourLabel {
+    right: 4px;
+  }
+  .tgDayHead {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: var(--calendar-space-2xs, var(--popover-gap)) 0;
+  }
+  .tg[data-days='7'] .tgEvTime {
+    display: none;
+  }
+  .tg[data-days='7'] .tgEvent {
+    --button-padding-sm-x: 3px;
+  }
+
+  /* Agenda: a narrower date column, and every row puts its time(s) above the title, so rows with and
+     without the event's own time line look alike. */
+  .agDay {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: var(--calendar-space-sm, var(--list-item-gap));
+  }
+  .cal .agItem {
+    display: grid;
+    grid-template-columns: 3px minmax(0, 1fr);
+    column-gap: var(--calendar-space-sm, var(--list-item-gap));
+    row-gap: var(--calendar-space-2xs, var(--popover-gap));
+    align-items: start;
+  }
+  .cal .agBar {
+    grid-row: 1 / span 4;
+  }
+  .cal .agTime,
+  .cal .agTitle,
+  .cal .agLoc {
+    grid-column: 2;
+    min-width: 0;
+  }
+}
+@container calendar (max-width: 479px) {
+  /* Seven columns under ~60px cannot show a title: the card keeps it as its accessible name (visually
+     hidden) and shows the colour block; tapping opens the event. */
+  .tg[data-days='7'] .tgEvTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
