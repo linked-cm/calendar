@@ -1,7 +1,8 @@
 import React from 'react';
 import type { CalEventData } from './types.js';
+import { canMoveEvent } from './types.js';
 import type { CalLabels } from './Calendar.js';
-import { formatTime, formatTimeZone, isCrossTz, inputValue, instantFromInput, dayKeyTz } from './tz.js';
+import { formatTime, formatTimeZone, isCrossTz, inputValue, intervalFromInputs, dayKeyTz } from './tz.js';
 import { Button } from '@_linked/primitives/components/Button';
 import { Heading } from '@_linked/primitives/components/Heading';
 import { IconButton } from '@_linked/primitives/components/IconButton';
@@ -47,6 +48,7 @@ export const EventPopover: React.FC<{
   const hostCanCheckIn = e.meta?.canCheckIn as boolean | undefined;
   const showCheckIn = !!onCheckIn && (hostCanCheckIn !== undefined ? hostCanCheckIn : isVolunteerShift && dayOf);
   const [editing, setEditing] = React.useState(false);
+  const [timeError, setTimeError] = React.useState(false);
   const [sVal, setSVal] = React.useState(() => inputValue(e.start, tz));
   const [eVal, setEVal] = React.useState(() => inputValue(e.end, tz));
   React.useEffect(() => {
@@ -89,12 +91,20 @@ export const EventPopover: React.FC<{
     }
   };
   const saveTime = () => {
-    const s = instantFromInput(sVal, tz);
-    const en = instantFromInput(eVal, tz);
-    if (s && en && en.getTime() > s.getTime()) {
-      onReschedule?.(e, s, en);
-      onClose();
+    // Checked against the event as the host passes it now: a `canMove` revoked mid-edit stops the save.
+    if (!canMoveEvent(e)) {
+      setEditing(false);
+      return;
     }
+    // The end keeps the wall-clock length from the start, so a time across a spring-forward gap is not
+    // squeezed to zero or turned around; an end not after the start is said, not silently ignored.
+    const span = intervalFromInputs(sVal, eVal, tz);
+    if (!span) {
+      setTimeError(true);
+      return;
+    }
+    onReschedule?.(e, span.start, span.end);
+    onClose();
   };
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
@@ -117,7 +127,7 @@ export const EventPopover: React.FC<{
           <IconButton ref={closeRef} type="button" variant="ghost" size="small" className={style.popClose} aria-label={labels.close} onClick={onClose}>×</IconButton>
         </div>
         <div className={style.popMeta}>
-          {editing ? (
+          {editing && canMoveEvent(e) ? (
             <div className={style.popEdit}>
               <Label className={style.popField}>
                 <span>{labels.start}</span>
@@ -127,6 +137,7 @@ export const EventPopover: React.FC<{
                 <span>{labels.end}</span>
                 <Input type="datetime-local" size="small" className={style.popInput} value={eVal} onChange={(ev) => setEVal(ev.target.value)} />
               </Label>
+              {timeError && <p role="alert" className={style.popField}>{labels.endBeforeStart ?? 'The end must be after the start.'}</p>}
               <div className={style.popEditRow}>
                 <Button type="button" size="small" className={style.popSave} onClick={saveTime}>{labels.save}</Button>
                 <Button type="button" variant="outline" size="small" className={style.popEditCancel} onClick={cancelEditing}>{labels.cancel}</Button>
@@ -135,7 +146,7 @@ export const EventPopover: React.FC<{
           ) : (
             <div className={style.popTimeRow}>
               <span>{e.allDay ? labels.allDay : `${formatTime(e.start, tz)} – ${formatTime(e.end, tz)}`}</span>
-              {onReschedule && !e.allDay && (
+              {onReschedule && !e.allDay && canMoveEvent(e) && (
                 <Button ref={editRef} type="button" variant="ghost" size="small" className={style.popEditBtn} onClick={() => setEditing(true)}>{labels.edit}</Button>
               )}
             </div>

@@ -30,6 +30,13 @@ export function zonedParts(date: Date, tz?: string): ZonedParts {
   return { y: +p.year, mo: +p.month, d: +p.day, hour: p.hour === '24' ? 0 : +p.hour, minute: +p.minute, second: +p.second, weekday: WD[p.weekday] ?? 0 };
 }
 
+/** `Date.UTC`, except that a year below 100 stays that year (Date.UTC reads 50 as 1950). */
+function utcMs(y: number, mo: number, d = 1, h = 0, mi = 0, sec = 0): number {
+  const date = new Date(0);
+  date.setUTCFullYear(y, mo, d);
+  return date.getTime() + ((h * 60 + mi) * 60 + sec) * 1000;
+}
+
 export const dayKey = (y: number, mo: number, d: number) => `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
 /** Calendar day (Y-M-D) of an instant, in the given tz. Use to bucket events into day cells. */
@@ -83,34 +90,68 @@ export function instantFromInput(value: string, tz?: string): Date | null {
 }
 
 /** Build an absolute instant from a tz day + minutes-into-day. Used when a drag/select produces a new
- *  wall-clock time in the display tz and we need the UTC instant to persist. Finds the offset by probing. */
+ *  wall-clock time in the display tz and we need the UTC instant to persist. `minutes` may run past the
+ *  day (1440 is the next midnight). Delegates to `instantFromZonedWallTime`: an earlier "rough day drift"
+ *  shortcut put a late 31 December east of UTC up to six days late. */
 export function instantFromZoned(y: number, mo: number, d: number, minutes: number, tz?: string): Date {
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  // start from a UTC guess, then correct by the tz offset at that moment (two passes handles DST edges)
-  let guess = new Date(Date.UTC(y, mo - 1, d, hour, minute));
-  for (let i = 0; i < 2; i++) {
-    const z = zonedParts(guess, tz);
-    const wantUTCminutes = hour * 60 + minute;
-    const gotUTCminutes = z.hour * 60 + z.minute;
-    const driftDays = (z.y - y) * 366 + (z.mo - mo) * 31 + (z.d - d); // rough sign of day drift
-    const deltaMin = (gotUTCminutes - wantUTCminutes) + driftDays * 24 * 60;
-    if (deltaMin === 0) break;
-    guess = new Date(guess.getTime() - deltaMin * 60000);
-  }
-  return guess;
+  const day = new Date(utcMs(y, mo - 1, d, 0, minutes));
+  return instantFromZonedWallTime({
+    y: day.getUTCFullYear(),
+    mo: day.getUTCMonth() + 1,
+    d: day.getUTCDate(),
+    hour: day.getUTCHours(),
+    minute: day.getUTCMinutes(),
+  }, tz);
+}
+
+/**
+ * Each end of a span resolved from its OWN wall time, so a span across a change of clocks ends at the
+ * wall time it says (22:00 to 10:00 overnight stays 10:00). Only when that leaves the end not after the
+ * start, which a span starting inside a spring-forward gap does (02:00-03:00 New York), does the end
+ * keep the span's wall-clock length from the start instead (60 minutes).
+ */
+function resolveSpan(start: Date, end: Date, wallLengthMinutes: number): { start: Date; end: Date } {
+  return end.getTime() > start.getTime()
+    ? { start, end }
+    : { start, end: new Date(start.getTime() + wallLengthMinutes * 60_000) };
+}
+
+/** A wall-clock span on one tz day as a real interval (`resolveSpan`). `null` when it is not positive. */
+export function intervalFromZonedSpan(
+  y: number, mo: number, d: number, fromMinutes: number, toMinutes: number, tz?: string,
+): { start: Date; end: Date } | null {
+  if (!(toMinutes > fromMinutes)) return null;
+  return resolveSpan(
+    instantFromZoned(y, mo, d, fromMinutes, tz),
+    instantFromZoned(y, mo, d, toMinutes, tz),
+    toMinutes - fromMinutes,
+  );
+}
+
+/** Two `datetime-local` values as a real interval (`resolveSpan`). `null` when either is unreadable or
+ *  the end's wall time is not after the start's. */
+export function intervalFromInputs(startValue: string, endValue: string, tz?: string): { start: Date; end: Date } | null {
+  const wall = (value: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+    return m ? utcMs(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60_000 : NaN;
+  };
+  const length = wall(endValue) - wall(startValue);
+  const start = instantFromInput(startValue, tz);
+  const end = instantFromInput(endValue, tz);
+  if (!start || !end || !Number.isFinite(length) || length <= 0) return null;
+  return resolveSpan(start, end, length);
 }
 
 function wallMs(ms: number, tz?: string): number {
   const z = zonedParts(new Date(ms), tz);
-  return Date.UTC(z.y, z.mo - 1, z.d, z.hour, z.minute, z.second);
+  return utcMs(z.y, z.mo - 1, z.d, z.hour, z.minute, z.second);
 }
 
 /** Convert wall-clock parts (including seconds) in `tz` to a real UTC instant via Intl offset probing.
  *  Spring-forward DST gaps resolve to the first instant whose wall time is not before the target;
  *  ambiguous fall-back times resolve to the earlier instant. */
 export function instantFromZonedWallTime(parts: ZonedWallTime, tz?: string): Date {
-  const target = Date.UTC(parts.y, parts.mo - 1, parts.d, parts.hour, parts.minute, parts.second ?? 0);
+  const target = utcMs(parts.y, parts.mo - 1, parts.d, parts.hour, parts.minute, parts.second ?? 0);
   if (tz === 'UTC') return new Date(target);
 
   let guess = target;

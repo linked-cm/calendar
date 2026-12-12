@@ -34,8 +34,30 @@ export interface CalEventData {
   /** host-computed attention marker — the engine renders a small dot on the card with `label` as its
    *  tooltip (Serve sets this for organizers when a shift has coverage gaps or dropouts). Engine-agnostic. */
   alert?: { tone: 'warn' | 'danger'; label: string };
-  /** arbitrary host payload (Serve attaches the source id / status) carried through untouched */
+  /** arbitrary host payload (Serve attaches the source id / status) carried through untouched.
+   *  The engine reads two host-computed keys: `canCheckIn` (see EventPopover) and `canMove` — `false`
+   *  keeps this one event from being dragged, resized or edited even when the calendar has `onMove`,
+   *  so a mixed view offers editing only on the events the viewer may change. The server stays the guard. */
   meta?: Record<string, unknown>;
+}
+
+/** Whether the host lets the viewer move this event. Only an absent `meta.canMove` (unchanged from
+ *  before the key existed) or the boolean `true` allows it; `false`, `'false'`, `0`, `null` and any other
+ *  value do not. */
+export const canMoveEvent = (e: { meta?: Record<string, unknown> }): boolean => {
+  const value = e.meta?.canMove;
+  return value === undefined || value === true;
+};
+
+/** Whether an event may be moved NOW: the calendar has a move handler, and the event as the host passes
+ *  it in `events` at this moment (looked up by id, so a revocation mid-gesture counts) allows it. Every
+ *  move path (drag, long press, resize, Confirm, the popover's Save) asks this. */
+export function movableNow(
+  events: readonly CalEventData[],
+  e: CalEventData,
+  hasMoveHandler: boolean,
+): boolean {
+  return hasMoveHandler && canMoveEvent(events.find((x) => x.id === e.id) ?? e);
 }
 
 /** Inclusive-start / exclusive-end window the calendar is showing. */

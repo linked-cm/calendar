@@ -4,10 +4,10 @@ import './package.js';
 
 export * from './package.js';
 export type { CalEventData, CalView, CalRange, CalLane, CalResource, CalInvite, CalConnection, CalSyncDirection, CalProviderOption } from './types.js';
-export { CAL_PROVIDERS } from './types.js';
+export { CAL_PROVIDERS, canMoveEvent, movableNow } from './types.js';
 export { Calendar, type CalLabels, type CalendarProps } from './Calendar.js';
 export { expandRule, expandEvents } from './recurrence.js';
 export { rangeForCalendarView } from './range.js';
 export { createRefreshBus, useRefreshVersion, calendarBus, type RefreshBus } from './refreshBus.js';
-export { viewerTz, formatTime, formatTimeZone, isCrossTz, dayKeyTz, inputValue, instantFromInput, instantFromZonedWallTime } from './tz.js';
+export { viewerTz, formatTime, formatTimeZone, isCrossTz, dayKeyTz, inputValue, instantFromInput, instantFromZonedWallTime, intervalFromZonedSpan, intervalFromInputs } from './tz.js';
 export { calendarTranslations, defaultCalendarText } from './translations.js';
