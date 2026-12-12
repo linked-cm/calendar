@@ -28,6 +28,7 @@
         { "key": "calendar.save", "sourceText": "Save" },
         { "key": "calendar.cancel", "sourceText": "Cancel" },
         { "key": "calendar.edit", "sourceText": "Edit" },
+        { "key": "calendar.endBeforeStart", "sourceText": "The end must be after the start." },
         { "key": "calendar.eventLocalTime", "sourceText": "{time} · event’s local time", "format": "icu" },
         { "key": "calendar.dayEvents", "sourceText": "Events: {count}", "format": "icu" },
         { "key": "calendar.directions", "sourceText": "Directions" },

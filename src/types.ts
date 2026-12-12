@@ -41,8 +41,24 @@ export interface CalEventData {
   meta?: Record<string, unknown>;
 }
 
-/** Whether the host lets the viewer move this event (`meta.canMove`, default yes when `onMove` is set). */
-export const canMoveEvent = (e: { meta?: Record<string, unknown> }): boolean => e.meta?.canMove !== false;
+/** Whether the host lets the viewer move this event. Only an absent `meta.canMove` (unchanged from
+ *  before the key existed) or the boolean `true` allows it; `false`, `'false'`, `0`, `null` and any other
+ *  value do not. */
+export const canMoveEvent = (e: { meta?: Record<string, unknown> }): boolean => {
+  const value = e.meta?.canMove;
+  return value === undefined || value === true;
+};
+
+/** Whether an event may be moved NOW: the calendar has a move handler, and the event as the host passes
+ *  it in `events` at this moment (looked up by id, so a revocation mid-gesture counts) allows it. Every
+ *  move path (drag, long press, resize, Confirm, the popover's Save) asks this. */
+export function movableNow(
+  events: readonly CalEventData[],
+  e: CalEventData,
+  hasMoveHandler: boolean,
+): boolean {
+  return hasMoveHandler && canMoveEvent(events.find((x) => x.id === e.id) ?? e);
+}
 
 /** Inclusive-start / exclusive-end window the calendar is showing. */
 export interface CalRange {

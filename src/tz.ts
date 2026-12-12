@@ -30,6 +30,13 @@ export function zonedParts(date: Date, tz?: string): ZonedParts {
   return { y: +p.year, mo: +p.month, d: +p.day, hour: p.hour === '24' ? 0 : +p.hour, minute: +p.minute, second: +p.second, weekday: WD[p.weekday] ?? 0 };
 }
 
+/** `Date.UTC`, except that a year below 100 stays that year (Date.UTC reads 50 as 1950). */
+function utcMs(y: number, mo: number, d = 1, h = 0, mi = 0, sec = 0): number {
+  const date = new Date(0);
+  date.setUTCFullYear(y, mo, d);
+  return date.getTime() + ((h * 60 + mi) * 60 + sec) * 1000;
+}
+
 export const dayKey = (y: number, mo: number, d: number) => `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
 /** Calendar day (Y-M-D) of an instant, in the given tz. Use to bucket events into day cells. */
@@ -87,7 +94,7 @@ export function instantFromInput(value: string, tz?: string): Date | null {
  *  day (1440 is the next midnight). Delegates to `instantFromZonedWallTime`: an earlier "rough day drift"
  *  shortcut put a late 31 December east of UTC up to six days late. */
 export function instantFromZoned(y: number, mo: number, d: number, minutes: number, tz?: string): Date {
-  const day = new Date(Date.UTC(y, mo - 1, d, 0, minutes));
+  const day = new Date(utcMs(y, mo - 1, d, 0, minutes));
   return instantFromZonedWallTime({
     y: day.getUTCFullYear(),
     mo: day.getUTCMonth() + 1,
@@ -97,16 +104,43 @@ export function instantFromZoned(y: number, mo: number, d: number, minutes: numb
   }, tz);
 }
 
+/**
+ * A wall-clock span on one tz day as a real interval. The start is resolved like any wall time; the end
+ * keeps the span's wall-clock length from it, so a span across a spring-forward gap (02:00-03:00 in New
+ * York on the day clocks go forward) is not squeezed to zero or turned around. `null` when the span is
+ * not positive.
+ */
+export function intervalFromZonedSpan(
+  y: number, mo: number, d: number, fromMinutes: number, toMinutes: number, tz?: string,
+): { start: Date; end: Date } | null {
+  if (!(toMinutes > fromMinutes)) return null;
+  const start = instantFromZoned(y, mo, d, fromMinutes, tz);
+  return { start, end: new Date(start.getTime() + (toMinutes - fromMinutes) * 60_000) };
+}
+
+/** Two `datetime-local` values as a real interval, the end keeping its wall-clock length from the start
+ *  (see `intervalFromZonedSpan`). `null` when either is unreadable or the end is not after the start. */
+export function intervalFromInputs(startValue: string, endValue: string, tz?: string): { start: Date; end: Date } | null {
+  const wall = (value: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+    return m ? utcMs(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60_000 : NaN;
+  };
+  const length = wall(endValue) - wall(startValue);
+  const start = instantFromInput(startValue, tz);
+  if (!start || !Number.isFinite(length) || length <= 0) return null;
+  return { start, end: new Date(start.getTime() + length * 60_000) };
+}
+
 function wallMs(ms: number, tz?: string): number {
   const z = zonedParts(new Date(ms), tz);
-  return Date.UTC(z.y, z.mo - 1, z.d, z.hour, z.minute, z.second);
+  return utcMs(z.y, z.mo - 1, z.d, z.hour, z.minute, z.second);
 }
 
 /** Convert wall-clock parts (including seconds) in `tz` to a real UTC instant via Intl offset probing.
  *  Spring-forward DST gaps resolve to the first instant whose wall time is not before the target;
  *  ambiguous fall-back times resolve to the earlier instant. */
 export function instantFromZonedWallTime(parts: ZonedWallTime, tz?: string): Date {
-  const target = Date.UTC(parts.y, parts.mo - 1, parts.d, parts.hour, parts.minute, parts.second ?? 0);
+  const target = utcMs(parts.y, parts.mo - 1, parts.d, parts.hour, parts.minute, parts.second ?? 0);
   if (tz === 'UTC') return new Date(target);
 
   let guess = target;

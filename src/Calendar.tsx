@@ -41,6 +41,8 @@ export interface CalLabels {
   save: string;
   cancel: string;
   edit: string;
+  /** Shown in the popover when a time edit's end is not after its start. Optional for older hosts. */
+  endBeforeStart?: string;
   eventLocalTime: (time: string) => string;
   /** Added to a month day's accessible name when it has events, e.g. "Events: 2". Optional, so a host's complete
    *  label set from an earlier version still type-checks; the English default applies when it is absent. */
@@ -75,6 +77,7 @@ const DEFAULT_LABELS: CalLabels = {
   save: defaultCalendarText.save,
   cancel: defaultCalendarText.cancel,
   edit: defaultCalendarText.edit,
+  endBeforeStart: defaultCalendarText.endBeforeStart,
   eventLocalTime: (time) => defaultCalendarText.eventLocalTime.replace('{time}', time),
   dayEvents: (n) => defaultDayEvents(n),
   directions: defaultCalendarText.directions,
@@ -210,7 +213,7 @@ export const Calendar: React.FC<CalendarProps> = ({ events, resources, view, cur
           <TimeGrid days={view === 'day' ? [cursor] : weekOf(cursor)} events={events} tz={timeZone} weekdays={weekdays} locale={locale} labels={lab} onSelect={onSelect} onMove={onMove} onCreate={onCreate} />
         )}
       </div>
-      {pop && <EventPopover event={pop.e} x={pop.x} y={pop.y} tz={timeZone} labels={lab} onClose={closePopover} onExpand={(e) => onOpen?.(e)} onCheckIn={onCheckIn} onReschedule={onMove} extra={renderPopoverExtra?.(pop.e, closePopover)} />}
+      {pop && <EventPopover event={events.find((e) => e.id === pop.e.id) ?? pop.e} x={pop.x} y={pop.y} tz={timeZone} labels={lab} onClose={closePopover} onExpand={(e) => onOpen?.(e)} onCheckIn={onCheckIn} onReschedule={onMove} extra={renderPopoverExtra?.(pop.e, closePopover)} />}
     </div>
   );
 };

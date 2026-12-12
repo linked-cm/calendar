@@ -43,6 +43,7 @@ export const defaultCalendarText = {
   save: sourceText('calendar.save'),
   cancel: sourceText('calendar.cancel'),
   edit: sourceText('calendar.edit'),
+  endBeforeStart: sourceText('calendar.endBeforeStart'),
   eventLocalTime: sourceText('calendar.eventLocalTime'),
   dayEvents: sourceText('calendar.dayEvents'),
   directions: sourceText('calendar.directions'),

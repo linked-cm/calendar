@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { Calendar, type CalLabels } from '../src/index.js';
+import { Calendar, movableNow, type CalLabels } from '../src/index.js';
 import { EventPopover } from '../src/EventPopover.js';
 
 const labels: CalLabels = {
@@ -156,10 +156,28 @@ describe('@_linked/calendar accessibility contract', () => {
     expect(popover({ canMove: false })).not.toContain('>Edit<');
     expect(popover()).toContain('>Edit<');
     expect(popover({ canMove: true })).toContain('>Edit<');
+    // The cursor is the local calendar date shown (noon, so every browser zone agrees it is 3 August).
     const grid = (meta?: Record<string, unknown>) => renderToStaticMarkup(
-      <Calendar events={[{ ...event, tz: 'UTC', meta }]} view="day" cursor={new Date('2026-08-03T00:00:00.000Z')} timeZone="UTC" labels={labels} onView={() => undefined} onCursor={() => undefined} onMove={() => undefined} />,
+      <Calendar events={[{ ...event, tz: 'UTC', meta }]} view="day" cursor={new Date(2026, 7, 3, 12)} timeZone="UTC" labels={labels} onView={() => undefined} onCursor={() => undefined} onMove={() => undefined} />,
     );
     expect(grid({ canMove: false })).not.toMatch(/tgResize/);
     expect(grid()).toMatch(/tgResize/);
+    // Adversarial F4: only an absent value or the boolean true allows moving.
+    for (const value of ['false', 0, null, 'true', 1]) {
+      expect(grid({ canMove: value }), String(value)).not.toMatch(/tgResize/);
+    }
+    expect(grid({ canMove: true })).toMatch(/tgResize/);
+  });
+
+  // Adversarial F1/F3: every move path (drag after 8px, long press, resize, Confirm, popover Save) asks
+  // movableNow, which reads the event as the host passes it NOW.
+  it('refuses a move once the host has revoked canMove, even mid-gesture', () => {
+    const before = { ...event, meta: {} };
+    const revoked = [{ ...event, meta: { canMove: false } }];
+    expect(movableNow(revoked, before, true)).toBe(false);
+    expect(movableNow([{ ...event, meta: { canMove: 'false' } }], before, true)).toBe(false);
+    // controls: an unlocked event moves; nothing moves without a move handler
+    expect(movableNow([before], before, true)).toBe(true);
+    expect(movableNow([before], before, false)).toBe(false);
   });
 });

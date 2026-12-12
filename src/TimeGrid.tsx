@@ -1,9 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type { CalEventData, CalEventSelect } from './types.js';
-import { canMoveEvent } from './types.js';
+import { movableNow } from './types.js';
 import type { CalLabels } from './Calendar.js';
-import { dayKey, dayKeyTz, minutesIntoDay, formatTime, instantFromZoned } from './tz.js';
+import { dayKey, dayKeyTz, minutesIntoDay, formatTime, instantFromZoned, intervalFromZonedSpan } from './tz.js';
 import { Button } from '@_linked/primitives/components/Button';
 import style from './Calendar.module.css';
 
@@ -17,7 +17,6 @@ const HOUR_H = 48; // px per hour
 const SNAP = 15; // minutes
 const LONG_PRESS = 320; // ms to hold before move (tap = open)
 const MOVE_TOL = 8; // px before a press becomes a drag
-const DAY_MS = 86400000;
 const snap = (m: number) => Math.round(m / SNAP) * SNAP;
 const clampMin = (m: number) => Math.max(0, Math.min(24 * 60, m));
 const dayKeyLocal = (d: Date) => dayKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
@@ -114,7 +113,9 @@ export const TimeGrid: React.FC<{
       const endKey = dayKeyTz(new Date(g.end.getTime() - 1), tz); // inclusive last day
       for (let i = 0; i < days.length; i++) {
         const dayStart = dayStarts[i].getTime();
-        const dayEnd = dayStart + DAY_MS;
+        // The real length of the day: 23 or 25 hours on a change of clocks, not always 24.
+        const d = days[i];
+        const dayEnd = instantFromZoned(d.getFullYear(), d.getMonth() + 1, d.getDate(), 1440, tz).getTime();
         const segStart = Math.max(g.start.getTime(), dayStart);
         const segEnd = Math.min(g.end.getTime(), dayEnd);
         if (segStart < segEnd) b[i].push({ e, start: new Date(segStart), end: new Date(segEnd), isFirst: dayKeys[i] === startKey, isLast: dayKeys[i] === endKey });
@@ -149,10 +150,14 @@ export const TimeGrid: React.FC<{
     return { placed, lanes: Math.max(1, laneEnds.length) };
   }, [events, dayKeys, tz, N]);
 
+  // The event as the host passes it NOW: a host revoking `canMove` mid-gesture is honoured.
+  const movable = (e: CalEventData): boolean => movableNow(events, e, !!onMove);
   const beginDrag = () => {
     const p = press.current;
     if (!p) return;
     clearTimeout(p.timer);
+    // Every move path ends here or in confirmDraft: a locked event never becomes a draft.
+    if (!movable(p.e)) return;
     setDrag({ e: p.e, grabMin: p.grabMin, grabDay: p.grabDay, baseStart: p.baseStart, baseEnd: p.baseEnd });
   };
   const cancelPress = () => {
@@ -168,11 +173,11 @@ export const TimeGrid: React.FC<{
     const g = geomOf(e);
     const nextPress = { e, trigger: ev.currentTarget, grabMin: minuteRaw(ev.clientY), grabDay: dayAt(ev.clientX), baseStart: g.start, baseEnd: g.end, downY: ev.clientY, timer: 0 };
     press.current = nextPress;
-    if (onMove && canMoveEvent(e)) nextPress.timer = window.setTimeout(beginDrag, LONG_PRESS);
+    if (movable(e)) nextPress.timer = window.setTimeout(beginDrag, LONG_PRESS);
   };
   const onResizeDown = (ev: React.PointerEvent, e: CalEventData, edge: 'start' | 'end') => {
     ev.stopPropagation();
-    if (!onMove || !canMoveEvent(e)) return;
+    if (!movable(e)) return;
     colsRef.current?.setPointerCapture?.(ev.pointerId);
     const g = geomOf(e);
     setRez({ e, grabMin: minuteRaw(ev.clientY), edge, baseStart: g.start, baseEnd: g.end });
@@ -207,7 +212,7 @@ export const TimeGrid: React.FC<{
       setDraft({ id: drag.e.id, e: drag.e, start: shift(drag.baseStart, delta), end: shift(drag.baseEnd, delta) });
       return;
     }
-    if (press.current && Math.abs(ev.clientY - press.current.downY) > MOVE_TOL) beginDrag();
+    if (press.current && movable(press.current.e) && Math.abs(ev.clientY - press.current.downY) > MOVE_TOL) beginDrag();
   };
   const onColsPointerUp = (ev: React.PointerEvent) => {
     const gesture = !!drag || !!rez;
@@ -215,7 +220,10 @@ export const TimeGrid: React.FC<{
       const a = Math.min(sel.fromMin, sel.toMin);
       const b = Math.max(sel.fromMin, sel.toMin);
       const d = days[sel.dayIndex];
-      if (b - a >= SNAP) onCreate(instantFromZoned(d.getFullYear(), d.getMonth() + 1, d.getDate(), a, tz), instantFromZoned(d.getFullYear(), d.getMonth() + 1, d.getDate(), b, tz));
+      // The end keeps the selection's wall-clock length from the start: converting both ends on their own
+      // put a selection across a spring-forward gap at zero or negative length (02:00-03:00 New York).
+      const span = b - a >= SNAP ? intervalFromZonedSpan(d.getFullYear(), d.getMonth() + 1, d.getDate(), a, b, tz) : null;
+      if (span) onCreate(span.start, span.end);
       setSel(null);
     }
     setDrag(null);
@@ -235,6 +243,10 @@ export const TimeGrid: React.FC<{
 
   const confirmDraft = () => {
     if (!draft) return;
+    if (!movable(draft.e)) {
+      setDraft(null);
+      return;
+    }
     setOpt({ id: draft.e.id, start: draft.start, end: draft.end });
     onMove?.(draft.e, draft.start, draft.end);
     setDraft(null);
@@ -308,11 +320,11 @@ export const TimeGrid: React.FC<{
                       }}
                       title={labels.interactionHint}
                     >
-                      {onMove && canMoveEvent(e) && isFirst && <span className={style.tgResizeTop} onPointerDown={(ev) => onResizeDown(ev, e, 'start')} aria-hidden />}
+                      {movable(e) && isFirst && <span className={style.tgResizeTop} onPointerDown={(ev) => onResizeDown(ev, e, 'start')} aria-hidden />}
                       {e.alert && isFirst && <span className={style.tgAlert} data-tone={e.alert.tone} title={e.alert.label} role="img" aria-label={e.alert.label} />}
                       <span className={style.tgEvTime}>{isFirst ? formatTime(start, tz) : `↳ ${labels.continued}`}</span>
                       <span className={style.tgEvTitle}>{e.title}</span>
-                      {onMove && canMoveEvent(e) && isLast && <span className={style.tgResize} onPointerDown={(ev) => onResizeDown(ev, e, 'end')} aria-hidden />}
+                      {movable(e) && isLast && <span className={style.tgResize} onPointerDown={(ev) => onResizeDown(ev, e, 'end')} aria-hidden />}
                     </Button>
                   );
                 })}
