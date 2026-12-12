@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type { CalEventData, CalEventSelect } from './types.js';
+import { canMoveEvent } from './types.js';
 import type { CalLabels } from './Calendar.js';
 import { dayKey, dayKeyTz, minutesIntoDay, formatTime, instantFromZoned } from './tz.js';
 import { Button } from '@_linked/primitives/components/Button';
@@ -167,11 +168,11 @@ export const TimeGrid: React.FC<{
     const g = geomOf(e);
     const nextPress = { e, trigger: ev.currentTarget, grabMin: minuteRaw(ev.clientY), grabDay: dayAt(ev.clientX), baseStart: g.start, baseEnd: g.end, downY: ev.clientY, timer: 0 };
     press.current = nextPress;
-    if (onMove) nextPress.timer = window.setTimeout(beginDrag, LONG_PRESS);
+    if (onMove && canMoveEvent(e)) nextPress.timer = window.setTimeout(beginDrag, LONG_PRESS);
   };
   const onResizeDown = (ev: React.PointerEvent, e: CalEventData, edge: 'start' | 'end') => {
     ev.stopPropagation();
-    if (!onMove) return;
+    if (!onMove || !canMoveEvent(e)) return;
     colsRef.current?.setPointerCapture?.(ev.pointerId);
     const g = geomOf(e);
     setRez({ e, grabMin: minuteRaw(ev.clientY), edge, baseStart: g.start, baseEnd: g.end });
@@ -307,11 +308,11 @@ export const TimeGrid: React.FC<{
                       }}
                       title={labels.interactionHint}
                     >
-                      {onMove && isFirst && <span className={style.tgResizeTop} onPointerDown={(ev) => onResizeDown(ev, e, 'start')} aria-hidden />}
+                      {onMove && canMoveEvent(e) && isFirst && <span className={style.tgResizeTop} onPointerDown={(ev) => onResizeDown(ev, e, 'start')} aria-hidden />}
                       {e.alert && isFirst && <span className={style.tgAlert} data-tone={e.alert.tone} title={e.alert.label} role="img" aria-label={e.alert.label} />}
                       <span className={style.tgEvTime}>{isFirst ? formatTime(start, tz) : `↳ ${labels.continued}`}</span>
                       <span className={style.tgEvTitle}>{e.title}</span>
-                      {onMove && isLast && <span className={style.tgResize} onPointerDown={(ev) => onResizeDown(ev, e, 'end')} aria-hidden />}
+                      {onMove && canMoveEvent(e) && isLast && <span className={style.tgResize} onPointerDown={(ev) => onResizeDown(ev, e, 'end')} aria-hidden />}
                     </Button>
                   );
                 })}

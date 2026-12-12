@@ -34,9 +34,15 @@ export interface CalEventData {
   /** host-computed attention marker — the engine renders a small dot on the card with `label` as its
    *  tooltip (Serve sets this for organizers when a shift has coverage gaps or dropouts). Engine-agnostic. */
   alert?: { tone: 'warn' | 'danger'; label: string };
-  /** arbitrary host payload (Serve attaches the source id / status) carried through untouched */
+  /** arbitrary host payload (Serve attaches the source id / status) carried through untouched.
+   *  The engine reads two host-computed keys: `canCheckIn` (see EventPopover) and `canMove` — `false`
+   *  keeps this one event from being dragged, resized or edited even when the calendar has `onMove`,
+   *  so a mixed view offers editing only on the events the viewer may change. The server stays the guard. */
   meta?: Record<string, unknown>;
 }
+
+/** Whether the host lets the viewer move this event (`meta.canMove`, default yes when `onMove` is set). */
+export const canMoveEvent = (e: { meta?: Record<string, unknown> }): boolean => e.meta?.canMove !== false;
 
 /** Inclusive-start / exclusive-end window the calendar is showing. */
 export interface CalRange {

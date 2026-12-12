@@ -1,5 +1,6 @@
 import React from 'react';
 import type { CalEventData } from './types.js';
+import { canMoveEvent } from './types.js';
 import type { CalLabels } from './Calendar.js';
 import { formatTime, formatTimeZone, isCrossTz, inputValue, instantFromInput, dayKeyTz } from './tz.js';
 import { Button } from '@_linked/primitives/components/Button';
@@ -91,7 +92,7 @@ export const EventPopover: React.FC<{
   const saveTime = () => {
     const s = instantFromInput(sVal, tz);
     const en = instantFromInput(eVal, tz);
-    if (s && en && en.getTime() > s.getTime()) {
+    if (s && en && en.getTime() > s.getTime() && canMoveEvent(e)) {
       onReschedule?.(e, s, en);
       onClose();
     }
@@ -135,7 +136,7 @@ export const EventPopover: React.FC<{
           ) : (
             <div className={style.popTimeRow}>
               <span>{e.allDay ? labels.allDay : `${formatTime(e.start, tz)} – ${formatTime(e.end, tz)}`}</span>
-              {onReschedule && !e.allDay && (
+              {onReschedule && !e.allDay && canMoveEvent(e) && (
                 <Button ref={editRef} type="button" variant="ghost" size="small" className={style.popEditBtn} onClick={() => setEditing(true)}>{labels.edit}</Button>
               )}
             </div>

@@ -147,4 +147,19 @@ describe('@_linked/calendar accessibility contract', () => {
     expect(popover).toContain('closeRef.current?.focus()');
     expect(timeGrid).toContain('if (ev.detail !== 0) return');
   });
+
+  // Review P2-C3: in a mixed view, the host says per event whether the viewer may move it.
+  it('offers Edit and resize only on events the host lets the viewer move', () => {
+    const popover = (meta?: Record<string, unknown>) => renderToStaticMarkup(
+      <EventPopover event={{ ...event, meta }} x={0} y={0} tz="UTC" labels={labels} onClose={() => undefined} onExpand={() => undefined} onReschedule={() => undefined} />,
+    );
+    expect(popover({ canMove: false })).not.toContain('>Edit<');
+    expect(popover()).toContain('>Edit<');
+    expect(popover({ canMove: true })).toContain('>Edit<');
+    const grid = (meta?: Record<string, unknown>) => renderToStaticMarkup(
+      <Calendar events={[{ ...event, tz: 'UTC', meta }]} view="day" cursor={new Date('2026-08-03T00:00:00.000Z')} timeZone="UTC" labels={labels} onView={() => undefined} onCursor={() => undefined} onMove={() => undefined} />,
+    );
+    expect(grid({ canMove: false })).not.toMatch(/tgResize/);
+    expect(grid()).toMatch(/tgResize/);
+  });
 });

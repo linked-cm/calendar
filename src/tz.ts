@@ -83,22 +83,18 @@ export function instantFromInput(value: string, tz?: string): Date | null {
 }
 
 /** Build an absolute instant from a tz day + minutes-into-day. Used when a drag/select produces a new
- *  wall-clock time in the display tz and we need the UTC instant to persist. Finds the offset by probing. */
+ *  wall-clock time in the display tz and we need the UTC instant to persist. `minutes` may run past the
+ *  day (1440 is the next midnight). Delegates to `instantFromZonedWallTime`: an earlier "rough day drift"
+ *  shortcut put a late 31 December east of UTC up to six days late. */
 export function instantFromZoned(y: number, mo: number, d: number, minutes: number, tz?: string): Date {
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  // start from a UTC guess, then correct by the tz offset at that moment (two passes handles DST edges)
-  let guess = new Date(Date.UTC(y, mo - 1, d, hour, minute));
-  for (let i = 0; i < 2; i++) {
-    const z = zonedParts(guess, tz);
-    const wantUTCminutes = hour * 60 + minute;
-    const gotUTCminutes = z.hour * 60 + z.minute;
-    const driftDays = (z.y - y) * 366 + (z.mo - mo) * 31 + (z.d - d); // rough sign of day drift
-    const deltaMin = (gotUTCminutes - wantUTCminutes) + driftDays * 24 * 60;
-    if (deltaMin === 0) break;
-    guess = new Date(guess.getTime() - deltaMin * 60000);
-  }
-  return guess;
+  const day = new Date(Date.UTC(y, mo - 1, d, 0, minutes));
+  return instantFromZonedWallTime({
+    y: day.getUTCFullYear(),
+    mo: day.getUTCMonth() + 1,
+    d: day.getUTCDate(),
+    hour: day.getUTCHours(),
+    minute: day.getUTCMinutes(),
+  }, tz);
 }
 
 function wallMs(ms: number, tz?: string): number {
