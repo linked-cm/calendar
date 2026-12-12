@@ -105,21 +105,31 @@ export function instantFromZoned(y: number, mo: number, d: number, minutes: numb
 }
 
 /**
- * A wall-clock span on one tz day as a real interval. The start is resolved like any wall time; the end
- * keeps the span's wall-clock length from it, so a span across a spring-forward gap (02:00-03:00 in New
- * York on the day clocks go forward) is not squeezed to zero or turned around. `null` when the span is
- * not positive.
+ * Each end of a span resolved from its OWN wall time, so a span across a change of clocks ends at the
+ * wall time it says (22:00 to 10:00 overnight stays 10:00). Only when that leaves the end not after the
+ * start, which a span starting inside a spring-forward gap does (02:00-03:00 New York), does the end
+ * keep the span's wall-clock length from the start instead (60 minutes).
  */
+function resolveSpan(start: Date, end: Date, wallLengthMinutes: number): { start: Date; end: Date } {
+  return end.getTime() > start.getTime()
+    ? { start, end }
+    : { start, end: new Date(start.getTime() + wallLengthMinutes * 60_000) };
+}
+
+/** A wall-clock span on one tz day as a real interval (`resolveSpan`). `null` when it is not positive. */
 export function intervalFromZonedSpan(
   y: number, mo: number, d: number, fromMinutes: number, toMinutes: number, tz?: string,
 ): { start: Date; end: Date } | null {
   if (!(toMinutes > fromMinutes)) return null;
-  const start = instantFromZoned(y, mo, d, fromMinutes, tz);
-  return { start, end: new Date(start.getTime() + (toMinutes - fromMinutes) * 60_000) };
+  return resolveSpan(
+    instantFromZoned(y, mo, d, fromMinutes, tz),
+    instantFromZoned(y, mo, d, toMinutes, tz),
+    toMinutes - fromMinutes,
+  );
 }
 
-/** Two `datetime-local` values as a real interval, the end keeping its wall-clock length from the start
- *  (see `intervalFromZonedSpan`). `null` when either is unreadable or the end is not after the start. */
+/** Two `datetime-local` values as a real interval (`resolveSpan`). `null` when either is unreadable or
+ *  the end's wall time is not after the start's. */
 export function intervalFromInputs(startValue: string, endValue: string, tz?: string): { start: Date; end: Date } | null {
   const wall = (value: string) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
@@ -127,8 +137,9 @@ export function intervalFromInputs(startValue: string, endValue: string, tz?: st
   };
   const length = wall(endValue) - wall(startValue);
   const start = instantFromInput(startValue, tz);
-  if (!start || !Number.isFinite(length) || length <= 0) return null;
-  return { start, end: new Date(start.getTime() + length * 60_000) };
+  const end = instantFromInput(endValue, tz);
+  if (!start || !end || !Number.isFinite(length) || length <= 0) return null;
+  return resolveSpan(start, end, length);
 }
 
 function wallMs(ms: number, tz?: string): number {
