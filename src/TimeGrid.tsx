@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { CalEventData, CalEventSelect } from './types.js';
 import { movableNow } from './types.js';
 import type { CalLabels } from './Calendar.js';
-import { dayKey, dayKeyTz, minutesIntoDay, formatTime, instantFromZoned, intervalFromZonedSpan } from './tz.js';
+import { dayKeyTz, minutesIntoDay, formatTime, instantFromZoned, intervalFromZonedSpan, zonedCalendarDate } from './tz.js';
 import { Button } from '@_linked/primitives/components/Button';
 import style from './Calendar.module.css';
 
@@ -19,7 +19,6 @@ const LONG_PRESS = 320; // ms to hold before move (tap = open)
 const MOVE_TOL = 8; // px before a press becomes a drag
 const snap = (m: number) => Math.round(m / SNAP) * SNAP;
 const clampMin = (m: number) => Math.max(0, Math.min(24 * 60, m));
-const dayKeyLocal = (d: Date) => dayKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // greedy overlap-lane assignment within one day's items (segments) — generic so it preserves extra fields
@@ -68,7 +67,7 @@ export const TimeGrid: React.FC<{
 }> = ({ days, events, tz, onSelect, onMove, onCreate, weekdays = WEEKDAYS, locale = 'en-US', labels }) => {
   const colsRef = React.useRef<HTMLDivElement>(null);
   const N = days.length;
-  const dayKeys = React.useMemo(() => days.map(dayKeyLocal), [days]);
+  const dayKeys = React.useMemo(() => days.map((d) => dayKeyTz(d, tz)), [days, tz]);
   const hours = Array.from({ length: 24 }, (_, h) => h);
   const now = new Date();
   const todayKey = dayKeyTz(now, tz);
@@ -97,14 +96,17 @@ export const TimeGrid: React.FC<{
   // these let a move/resize cross midnight into another day column instead of clamping at the boundary
   const gridMin = (clientX: number, clientY: number) => dayAt(clientX) * 1440 + minuteRaw(clientY);
   const instantAt = (clientX: number, clientY: number) => {
-    const d = days[dayAt(clientX)];
-    return instantFromZoned(d.getFullYear(), d.getMonth() + 1, d.getDate(), snap(minuteRaw(clientY)), tz);
+    const cd = zonedCalendarDate(days[dayAt(clientX)], tz);
+    return instantFromZoned(cd.y, cd.mo, cd.d, snap(minuteRaw(clientY)), tz);
   };
 
   // timed events → per-day SEGMENTS (a cross-midnight event is split at each day boundary, so it renders
   // in every column it covers). Draft-aware, so dragging/resizing reshapes the segments live.
   const buckets = React.useMemo(() => {
-    const dayStarts = days.map((d) => instantFromZoned(d.getFullYear(), d.getMonth() + 1, d.getDate(), 0, tz));
+    const dayStarts = days.map((d) => {
+      const cd = zonedCalendarDate(d, tz);
+      return instantFromZoned(cd.y, cd.mo, cd.d, 0, tz);
+    });
     const b: { e: CalEventData; start: Date; end: Date; isFirst: boolean; isLast: boolean }[][] = days.map(() => []);
     for (const e of events) {
       if (e.allDay) continue; // all-day → the spanning band above
@@ -114,8 +116,8 @@ export const TimeGrid: React.FC<{
       for (let i = 0; i < days.length; i++) {
         const dayStart = dayStarts[i].getTime();
         // The real length of the day: 23 or 25 hours on a change of clocks, not always 24.
-        const d = days[i];
-        const dayEnd = instantFromZoned(d.getFullYear(), d.getMonth() + 1, d.getDate(), 1440, tz).getTime();
+        const cd = zonedCalendarDate(days[i], tz);
+        const dayEnd = instantFromZoned(cd.y, cd.mo, cd.d, 1440, tz).getTime();
         const segStart = Math.max(g.start.getTime(), dayStart);
         const segEnd = Math.min(g.end.getTime(), dayEnd);
         if (segStart < segEnd) b[i].push({ e, start: new Date(segStart), end: new Date(segEnd), isFirst: dayKeys[i] === startKey, isLast: dayKeys[i] === endKey });
@@ -219,10 +221,10 @@ export const TimeGrid: React.FC<{
     if (sel && onCreate) {
       const a = Math.min(sel.fromMin, sel.toMin);
       const b = Math.max(sel.fromMin, sel.toMin);
-      const d = days[sel.dayIndex];
+      const cd = zonedCalendarDate(days[sel.dayIndex], tz);
       // The end keeps the selection's wall-clock length from the start: converting both ends on their own
       // put a selection across a spring-forward gap at zero or negative length (02:00-03:00 New York).
-      const span = b - a >= SNAP ? intervalFromZonedSpan(d.getFullYear(), d.getMonth() + 1, d.getDate(), a, b, tz) : null;
+      const span = b - a >= SNAP ? intervalFromZonedSpan(cd.y, cd.mo, cd.d, a, b, tz) : null;
       if (span) onCreate(span.start, span.end);
       setSel(null);
     }
@@ -256,12 +258,15 @@ export const TimeGrid: React.FC<{
     <div className={style.tg} data-days={N}>
       <div className={style.tgHead}>
         <div className={style.tgGutter} />
-        {days.map((d, i) => (
-          <div key={d.toISOString()} className={style.tgDayHead} data-today={dayKeys[i] === todayKey || undefined}>
-            <span className={style.tgDow}>{weekdays[d.getDay()]}</span>
-            <span className={style.tgNum}>{d.getDate()}</span>
-          </div>
-        ))}
+        {days.map((d, i) => {
+          const cd = zonedCalendarDate(d, tz);
+          return (
+            <div key={d.toISOString()} className={style.tgDayHead} data-today={dayKeys[i] === todayKey || undefined}>
+              <span className={style.tgDow}>{weekdays[cd.weekday]}</span>
+              <span className={style.tgNum}>{cd.d}</span>
+            </div>
+          );
+        })}
       </div>
       {allDay.placed.length > 0 && (
         <div className={style.tgAllDay} style={{ gridTemplateColumns: `var(--tg-gutter, 56px) repeat(${N}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${allDay.lanes}, 22px)` }}>

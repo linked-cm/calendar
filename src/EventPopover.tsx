@@ -2,7 +2,7 @@ import React from 'react';
 import type { CalEventData } from './types.js';
 import { canMoveEvent } from './types.js';
 import type { CalLabels } from './Calendar.js';
-import { formatTime, formatTimeZone, isCrossTz, inputValue, intervalFromInputs, dayKeyTz } from './tz.js';
+import { formatTime, formatTimeZone, isCrossTz, inputValue, instantFromInput, intervalFromInputs, laterAmbiguousInstant, dayKeyTz } from './tz.js';
 import { Button } from '@_linked/primitives/components/Button';
 import { Heading } from '@_linked/primitives/components/Heading';
 import { IconButton } from '@_linked/primitives/components/IconButton';
@@ -51,15 +51,26 @@ export const EventPopover: React.FC<{
   const [timeError, setTimeError] = React.useState(false);
   const [sVal, setSVal] = React.useState(() => inputValue(e.start, tz));
   const [eVal, setEVal] = React.useState(() => inputValue(e.end, tz));
+  const origStartMs = e.start.getTime();
+  const origEndMs = e.end.getTime();
   React.useEffect(() => {
     closeRef.current?.focus();
   }, []);
+  React.useEffect(() => {
+    if (!editing) {
+      setSVal(inputValue(e.start, tz));
+      setEVal(inputValue(e.end, tz));
+      setTimeError(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e.id, origStartMs, origEndMs, tz, editing]);
   React.useEffect(() => {
     if (editing) startInputRef.current?.focus();
   }, [editing]);
   const cancelEditing = () => {
     setSVal(inputValue(e.start, tz));
     setEVal(inputValue(e.end, tz));
+    setTimeError(false);
     setEditing(false);
     if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(() => editRef.current?.focus());
@@ -96,9 +107,32 @@ export const EventPopover: React.FC<{
       setEditing(false);
       return;
     }
-    // The end keeps the wall-clock length from the start, so a time across a spring-forward gap is not
-    // squeezed to zero or turned around; an end not after the start is said, not silently ignored.
-    const span = intervalFromInputs(sVal, eVal, tz);
+    const startUnchanged = sVal === inputValue(e.start, tz);
+    const endUnchanged = eVal === inputValue(e.end, tz);
+    if (startUnchanged && endUnchanged) {
+      onReschedule?.(e, e.start, e.end);
+      onClose();
+      return;
+    }
+    let span: { start: Date; end: Date } | null = null;
+    if (startUnchanged) {
+      const firstEnd = instantFromInput(eVal, tz);
+      const chosenEnd = firstEnd && firstEnd.getTime() > e.start.getTime()
+        ? firstEnd
+        : laterAmbiguousInstant(eVal, tz);
+      if (chosenEnd && chosenEnd.getTime() > e.start.getTime()) {
+        span = { start: e.start, end: chosenEnd };
+      }
+    } else if (endUnchanged) {
+      const start = instantFromInput(sVal, tz);
+      if (start && e.end.getTime() > start.getTime()) {
+        span = { start, end: e.end };
+      }
+    } else {
+      // The end keeps the wall-clock length from the start, so a time across a spring-forward gap is not
+      // squeezed to zero or turned around; an end not after the start is said, not silently ignored.
+      span = intervalFromInputs(sVal, eVal, tz);
+    }
     if (!span) {
       setTimeError(true);
       return;
@@ -131,11 +165,11 @@ export const EventPopover: React.FC<{
             <div className={style.popEdit}>
               <Label className={style.popField}>
                 <span>{labels.start}</span>
-                <Input ref={startInputRef} type="datetime-local" size="small" className={style.popInput} value={sVal} onChange={(ev) => setSVal(ev.target.value)} />
+                <Input ref={startInputRef} type="datetime-local" size="small" className={style.popInput} value={sVal} onChange={(ev) => { setSVal(ev.target.value); setTimeError(false); }} />
               </Label>
               <Label className={style.popField}>
                 <span>{labels.end}</span>
-                <Input type="datetime-local" size="small" className={style.popInput} value={eVal} onChange={(ev) => setEVal(ev.target.value)} />
+                <Input type="datetime-local" size="small" className={style.popInput} value={eVal} onChange={(ev) => { setEVal(ev.target.value); setTimeError(false); }} />
               </Label>
               {timeError && <p role="alert" className={style.popField}>{labels.endBeforeStart ?? 'The end must be after the start.'}</p>}
               <div className={style.popEditRow}>
