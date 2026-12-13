@@ -1,5 +1,15 @@
 # @linked.cm/calendar
 
+## 0.4.1
+
+### Patch Changes
+
+- [#34](https://github.com/linked-cm/calendar/pull/34) [`1a4a690`](https://github.com/linked-cm/calendar/commit/1a4a6909f517be159fa62afb586e0470f1ee0085) Thanks [@carlenmy](https://github.com/carlenmy)! - Fix display timezone leakage, fall-back DST overlap edits, and stale event fallback:
+  
+  - **Display timezone cursor handling:** Read `cursor` calendar dates in the configured display `tz` across `rangeForCalendarView`, `ResourceGrid`, `Calendar`, and `TimeGrid` instead of leaking the browser's local timezone (fixing far-UTC zones such as `Pacific/Kiritimati`).
+  - **Fall-back DST overlap & popover state:** Resolve valid fall-back overlap spans (e.g. `01:45 EDT -> 01:15 EST`) to the later ambiguous instant in `intervalFromInputs`, preserve unchanged endpoints on popover save, sync draft inputs when props change, and clear validation errors on edit/cancel.
+  - **Removed events:** Return `false` from `movableNow` when an event is no longer in `events`, close `EventPopover` if its event is removed, and pass the live event to `renderPopoverExtra`.
+
 ## 0.4.0
 
 ### Minor Changes
