@@ -3,17 +3,11 @@ import { Button } from '@_linked/primitives/components/Button';
 import { Heading } from '@_linked/primitives/components/Heading';
 import type { CalEventData, CalEventSelect, CalResource } from './types.js';
 import type { CalLabels } from './Calendar.js';
-import { formatTime, instantFromZoned, isCrossTz } from './tz.js';
+import { formatTime, isCrossTz } from './tz.js';
+import { rangeForCalendarView } from './range.js';
 import style from './Calendar.module.css';
 
 type ResourceColumn = CalResource | { id: '__unassigned__'; name: string };
-
-function dayRange(cursor: Date, tz?: string): { start: Date; end: Date } {
-  const start = instantFromZoned(cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate(), 0, tz);
-  const next = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1);
-  const end = instantFromZoned(next.getFullYear(), next.getMonth() + 1, next.getDate(), 0, tz);
-  return { start, end };
-}
 
 export const ResourceGrid: React.FC<{
   cursor: Date;
@@ -23,7 +17,7 @@ export const ResourceGrid: React.FC<{
   tz?: string;
   onSelect?: CalEventSelect;
 }> = ({ cursor, events, resources, labels, tz, onSelect }) => {
-  const range = dayRange(cursor, tz);
+  const range = rangeForCalendarView('resource', cursor, tz);
   const visible = events
     .filter((event) => event.start < range.end && event.end > range.start)
     .sort((a, b) => a.start.getTime() - b.start.getTime() || a.end.getTime() - b.end.getTime());

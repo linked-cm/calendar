@@ -61,12 +61,19 @@ describe('instantFromZoned across a year end', () => {
 // Review P2-C2: the query window was the browser's day, not the displayed zone's.
 describe('a view range in the display zone', () => {
   it('bounds the Auckland day shown, whatever the browser zone', () => {
-    const range = rangeInZone('day', new Date(2026, 5, 16, 12), 'Pacific/Auckland');
+    const cursor = instantFromZonedDay(2026, 6, 16, 12 * 60, 'Pacific/Auckland');
+    const range = rangeInZone('day', cursor, 'Pacific/Auckland');
     expect(range.start.toISOString()).toBe('2026-06-15T12:00:00.000Z');
     expect(range.end.toISOString()).toBe('2026-06-16T12:00:00.000Z');
     // an Auckland event at 09:00 on the 16th is inside it
     const event = Date.parse('2026-06-15T21:00:00.000Z');
     expect(event >= range.start.getTime() && event < range.end.getTime()).toBe(true);
+  });
+
+  it('bounds the UTC day for an ISO instant regardless of extreme browser offsets', () => {
+    const range = rangeInZone('resource', new Date('2026-08-03T12:00:00.000Z'), 'UTC');
+    expect(range.start.toISOString()).toBe('2026-08-03T00:00:00.000Z');
+    expect(range.end.toISOString()).toBe('2026-08-04T00:00:00.000Z');
   });
 
   it('control: without a zone the browser day stands', () => {
@@ -100,7 +107,7 @@ describe('the day grid uses the real length of the day', () => {
   const shows = (start: string, end: string, title: string) => renderToStaticMarkup(
     React.createElement(Calendar, {
       events: [{ id: title, title, start: new Date(start), end: new Date(end) }], view: 'day',
-      cursor: new Date(2026, 10, 1, 12), timeZone: 'America/Havana', labels, onView: () => undefined, onCursor: () => undefined,
+      cursor: instantFromZonedDay(2026, 11, 1, 12 * 60, 'America/Havana'), timeZone: 'America/Havana', labels, onView: () => undefined, onCursor: () => undefined,
     }),
   ).includes(title);
   it('shows 23:30 on Havana\'s fall-back day (a 25-hour day)', () => {
@@ -137,5 +144,24 @@ describe('a span that crosses a change of clocks ends at the wall time it says',
       .toEqual(['2026-06-30T23:00:00.000Z', '2026-07-01T02:00:00.000Z']);
     expect(iso(intervalFromZonedSpan(2026, 3, 8, 120, 180, 'America/New_York')))
       .toEqual(['2026-03-08T07:00:00.000Z', '2026-03-08T08:00:00.000Z']);
+  });
+
+  it('resolves a valid event crossing a fall-back overlap (01:45 EDT -> 01:15 EST) and formats Agenda in tz', () => {
+    expect(iso(intervalFromInputs('2026-11-01T01:45', '2026-11-01T01:15', 'America/New_York')))
+      .toEqual(['2026-11-01T05:45:00.000Z', '2026-11-01T06:15:00.000Z']);
+    expect(intervalFromInputs('2026-06-10T10:00', '2026-06-10T09:00', 'America/New_York')).toBeNull();
+
+    const agendaHtml = renderToStaticMarkup(
+      React.createElement(Calendar, {
+        events: [{ id: 'ev1', title: 'Morning UTC', start: new Date('2026-08-03T12:00:00.000Z'), end: new Date('2026-08-03T13:00:00.000Z') }],
+        view: 'agenda',
+        cursor: new Date('2026-08-03T12:00:00.000Z'),
+        timeZone: 'UTC',
+        onView: () => undefined,
+        onCursor: () => undefined,
+      }),
+    );
+    expect(agendaHtml).toContain('Mon');
+    expect(agendaHtml).toContain('>3<');
   });
 });

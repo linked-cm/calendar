@@ -39,9 +39,29 @@ function utcMs(y: number, mo: number, d = 1, h = 0, mi = 0, sec = 0): number {
 
 export const dayKey = (y: number, mo: number, d: number) => `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
+/** Calendar date + weekday of `date` in `tz`, or in the browser's local zone when `tz` is omitted. */
+export function zonedCalendarDate(date: Date, tz?: string): { y: number; mo: number; d: number; weekday: number } {
+  if (tz) {
+    const z = zonedParts(date, tz);
+    return { y: z.y, mo: z.mo, d: z.d, weekday: z.weekday };
+  }
+  return { y: date.getFullYear(), mo: date.getMonth() + 1, d: date.getDate(), weekday: date.getDay() };
+}
+
+/** Step a civil calendar date `(y, mo, d)` by `deltaDays` using pure UTC calendar math. */
+export function addCalendarDays(parts: { y: number; mo: number; d: number }, deltaDays: number): { y: number; mo: number; d: number; weekday: number } {
+  const dt = new Date(utcMs(parts.y, parts.mo - 1, parts.d + deltaDays));
+  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate(), weekday: dt.getUTCDay() };
+}
+
+/** Noon on `(y, mo, d)` in `tz` (or browser local when omitted), so formatting/bucketing stays on that civil day. */
+export function dayMidday(y: number, mo: number, d: number, tz?: string): Date {
+  return tz ? instantFromZoned(y, mo, d, 12 * 60, tz) : new Date(y, mo - 1, d, 12);
+}
+
 /** Calendar day (Y-M-D) of an instant, in the given tz. Use to bucket events into day cells. */
 export function dayKeyTz(date: Date, tz?: string): string {
-  const z = zonedParts(date, tz);
+  const z = zonedCalendarDate(date, tz);
   return dayKey(z.y, z.mo, z.d);
 }
 
@@ -128,8 +148,26 @@ export function intervalFromZonedSpan(
   );
 }
 
-/** Two `datetime-local` values as a real interval (`resolveSpan`). `null` when either is unreadable or
- *  the end's wall time is not after the start's. */
+/** When `value` falls inside a fall-back DST overlap, return its second (later-offset) instant. */
+export function laterAmbiguousInstant(value: string, tz?: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return null;
+  const target = utcMs(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const first = instantFromZonedWallTime({ y: +m[1], mo: +m[2], d: +m[3], hour: +m[4], minute: +m[5] }, tz);
+  for (const probeHours of [2, 3]) {
+    const probe = first.getTime() + probeHours * 3600_000;
+    const laterOffset = wallMs(probe, tz) - probe;
+    const candidate = target - laterOffset;
+    if (candidate > first.getTime() && wallMs(candidate, tz) === target) {
+      return new Date(candidate);
+    }
+  }
+  return null;
+}
+
+/** Two `datetime-local` values as a real interval (`resolveSpan`). Handles events crossing a fall-back
+ *  overlap where the end wall time is not numerically greater than the start wall time (e.g. 01:45 EDT
+ *  to 01:15 EST). `null` when either is unreadable or no valid positive interval exists. */
 export function intervalFromInputs(startValue: string, endValue: string, tz?: string): { start: Date; end: Date } | null {
   const wall = (value: string) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
@@ -138,7 +176,14 @@ export function intervalFromInputs(startValue: string, endValue: string, tz?: st
   const length = wall(endValue) - wall(startValue);
   const start = instantFromInput(startValue, tz);
   const end = instantFromInput(endValue, tz);
-  if (!start || !end || !Number.isFinite(length) || length <= 0) return null;
+  if (!start || !end || !Number.isFinite(length)) return null;
+  if (length <= 0) {
+    const laterEnd = laterAmbiguousInstant(endValue, tz);
+    if (laterEnd && laterEnd.getTime() > start.getTime()) {
+      return { start, end: laterEnd };
+    }
+    return null;
+  }
   return resolveSpan(start, end, length);
 }
 
@@ -148,7 +193,7 @@ function wallMs(ms: number, tz?: string): number {
 }
 
 /** Convert wall-clock parts (including seconds) in `tz` to a real UTC instant via Intl offset probing.
- *  Spring-forward DST gaps resolve to the first instant whose wall time is not before the target;
+ *  Spring-forward DST gaps resolve using the pre-gap offset (matching RFC 5545 §3.3.5 / schedule kernel);
  *  ambiguous fall-back times resolve to the earlier instant. */
 export function instantFromZonedWallTime(parts: ZonedWallTime, tz?: string): Date {
   const target = utcMs(parts.y, parts.mo - 1, parts.d, parts.hour, parts.minute, parts.second ?? 0);

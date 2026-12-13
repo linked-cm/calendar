@@ -3,7 +3,7 @@ import type { CalEventData, CalEventSelect, CalResource, CalView } from './types
 import { TimeGrid } from './TimeGrid.js';
 import { ResourceGrid } from './ResourceGrid.js';
 import { EventPopover } from './EventPopover.js';
-import { dayKey, dayKeyTz, formatTime, formatTimeZone, isCrossTz } from './tz.js';
+import { addCalendarDays, dayKey, dayKeyTz, dayMidday, formatTime, formatTimeZone, isCrossTz, zonedCalendarDate } from './tz.js';
 import { registerPackageExport } from './package.js';
 import { defaultCalendarText } from './translations.js';
 import { Button } from '@_linked/primitives/components/Button';
@@ -91,13 +91,22 @@ const DEFAULT_LABELS: CalLabels = {
   interactionHint: defaultCalendarText.interactionHint,
 };
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const dayKeyLocal = (d: Date) => dayKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const weekOf = (d: Date) => Array.from({ length: 7 }, (_, i) => addDays(d, i - d.getDay()));
-const monthMatrix = (cursor: Date) => {
-  const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-  const gridStart = addDays(first, -first.getDay());
-  return Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
+const weekOf = (d: Date, tz?: string) => {
+  const c = zonedCalendarDate(d, tz);
+  const start = addCalendarDays(c, -c.weekday);
+  return Array.from({ length: 7 }, (_, i) => {
+    const p = addCalendarDays(start, i);
+    return dayMidday(p.y, p.mo, p.d, tz);
+  });
+};
+const monthMatrix = (cursor: Date, tz?: string) => {
+  const c = zonedCalendarDate(cursor, tz);
+  const first = addCalendarDays({ y: c.y, mo: c.mo, d: 1 }, 0);
+  const gridStart = addCalendarDays(first, -first.weekday);
+  return Array.from({ length: 42 }, (_, i) => {
+    const p = addCalendarDays(gridStart, i);
+    return dayMidday(p.y, p.mo, p.d, tz);
+  });
 };
 
 export interface CalendarProps {
@@ -152,19 +161,27 @@ export const Calendar: React.FC<CalendarProps> = ({ events, resources, view, cur
     }
   }, []);
   const step = (dir: number) => {
-    if (view === 'week') onCursor(addDays(cursor, dir * 7));
-    else if (view === 'day' || view === 'resource') onCursor(addDays(cursor, dir));
-    else onCursor(new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1));
+    const c = zonedCalendarDate(cursor, timeZone);
+    if (view === 'week') {
+      const next = addCalendarDays(c, dir * 7);
+      onCursor(dayMidday(next.y, next.mo, next.d, timeZone));
+    } else if (view === 'day' || view === 'resource') {
+      const next = addCalendarDays(c, dir);
+      onCursor(dayMidday(next.y, next.mo, next.d, timeZone));
+    } else {
+      const nextMonth = new Date(Date.UTC(c.y, c.mo - 1 + dir, 1));
+      onCursor(dayMidday(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth() + 1, 1, timeZone));
+    }
   };
   const heading =
     view === 'day' || view === 'resource'
-      ? cursor.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' })
+      ? cursor.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', timeZone })
       : view === 'week'
         ? (() => {
-            const w = weekOf(cursor);
-            return `${w[0].toLocaleDateString(locale, { month: 'short', day: 'numeric' })} – ${w[6].toLocaleDateString(locale, { month: 'short', day: 'numeric' })}`;
+            const w = weekOf(cursor, timeZone);
+            return `${w[0].toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone })} – ${w[6].toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone })}`;
           })()
-        : cursor.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+        : cursor.toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone });
 
   const availableViews: CalView[] = resources
     ? ['month', 'week', 'day', 'agenda', 'resource']
@@ -204,16 +221,32 @@ export const Calendar: React.FC<CalendarProps> = ({ events, resources, view, cur
         {loading ? (
           <div className={style.empty} role="status" aria-live="polite">{lab.loading}</div>
         ) : view === 'month' ? (
-          <MonthGrid cursor={cursor} events={events} today={today} tz={timeZone} locale={locale} weekdays={weekdays} more={lab.more} eventLocalTime={lab.eventLocalTime} dayEvents={lab.dayEvents ?? defaultDayEvents} onSelect={onSelect} onDayOpen={(d) => { onCursor(startOfDay(d)); onView('day'); }} />
+          <MonthGrid cursor={cursor} events={events} today={today} tz={timeZone} locale={locale} weekdays={weekdays} more={lab.more} eventLocalTime={lab.eventLocalTime} dayEvents={lab.dayEvents ?? defaultDayEvents} onSelect={onSelect} onDayOpen={(d) => { onCursor(timeZone ? d : startOfDay(d)); onView('day'); }} />
         ) : view === 'agenda' ? (
           <Agenda cursor={cursor} events={events} today={today} tz={timeZone} weekdays={weekdays} allDayLabel={lab.allDay} emptyLabel={lab.empty} eventLocalTime={lab.eventLocalTime} locale={locale} onSelect={onSelect} />
         ) : view === 'resource' ? (
           <ResourceGrid cursor={cursor} events={events} resources={resources ?? []} labels={lab} tz={timeZone} onSelect={onSelect} />
         ) : (
-          <TimeGrid days={view === 'day' ? [cursor] : weekOf(cursor)} events={events} tz={timeZone} weekdays={weekdays} locale={locale} labels={lab} onSelect={onSelect} onMove={onMove} onCreate={onCreate} />
+          <TimeGrid days={view === 'day' ? [cursor] : weekOf(cursor, timeZone)} events={events} tz={timeZone} weekdays={weekdays} locale={locale} labels={lab} onSelect={onSelect} onMove={onMove} onCreate={onCreate} />
         )}
       </div>
-      {pop && <EventPopover event={events.find((e) => e.id === pop.e.id) ?? pop.e} x={pop.x} y={pop.y} tz={timeZone} labels={lab} onClose={closePopover} onExpand={(e) => onOpen?.(e)} onCheckIn={onCheckIn} onReschedule={onMove} extra={renderPopoverExtra?.(pop.e, closePopover)} />}
+      {(() => {
+        const popEvent = pop ? events.find((e) => e.id === pop.e.id) : undefined;
+        return popEvent ? (
+          <EventPopover
+            event={popEvent}
+            x={pop!.x}
+            y={pop!.y}
+            tz={timeZone}
+            labels={lab}
+            onClose={closePopover}
+            onExpand={(e) => onOpen?.(e)}
+            onCheckIn={onCheckIn}
+            onReschedule={onMove}
+            extra={renderPopoverExtra?.(popEvent, closePopover)}
+          />
+        ) : null;
+      })()}
     </div>
   );
 };
@@ -227,7 +260,8 @@ registerPackageExport(Calendar);
 const MONTH_LANE_CAP = 4;
 const MONTH_DOT_CAP = 3;
 const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?: string; locale: string; weekdays: string[]; more: (n: number) => string; eventLocalTime: CalLabels['eventLocalTime']; dayEvents: (n: number) => string; onSelect?: CalEventSelect; onDayOpen?: (d: Date) => void }> = ({ cursor, events, today, tz, locale, weekdays, more, eventLocalTime, dayEvents, onSelect, onDayOpen }) => {
-  const days = monthMatrix(cursor);
+  const days = monthMatrix(cursor, tz);
+  const cursorCal = zonedCalendarDate(cursor, tz);
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
   const todayKey = dayKeyTz(today, tz);
   const startKeyOf = (e: CalEventData) => dayKeyTz(e.start, tz);
@@ -241,7 +275,7 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
         ))}
       </div>
       {weeks.map((week, wi) => {
-        const keys = week.map(dayKeyLocal);
+        const keys = week.map((d) => dayKeyTz(d, tz));
         const wStart = keys[0];
         const wEnd = keys[6];
         // events intersecting this week → bar segments (clamped to the week), lane-stacked
@@ -274,21 +308,25 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
 
         return (
           <div key={wi} className={style.mWeek}>
-            {week.map((d, di) => (
-              <Button key={d.toISOString()} type="button" variant="solid" className={style.mCell} data-out={d.getMonth() !== cursor.getMonth() || undefined} data-today={dayKeyLocal(d) === todayKey || undefined} aria-label={`${d.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}${onDay[di].length ? `, ${dayEvents(onDay[di].length)}` : ''}`} onClick={() => onDayOpen?.(d)}>
-                <div className={style.mDate}>{d.getDate()}</div>
-                {hiddenPerDay[di] > 0 && <div className={style.mMore}>{more(hiddenPerDay[di])}</div>}
-                {/* narrow calendars: dots stand in for the bars; the day opens on tap */}
-                {onDay[di].length > 0 && (
-                  <span className={style.mDots} aria-hidden="true">
-                    {onDay[di].slice(0, MONTH_DOT_CAP).map((p) => (
-                      <span key={p.e.id} className={style.mDayDot} style={{ ['--c' as string]: p.e.accent ?? p.e.color ?? 'var(--control-accent)' }} />
-                    ))}
-                    {onDay[di].length > MONTH_DOT_CAP && <span className={style.mDotsMore}>+{onDay[di].length - MONTH_DOT_CAP}</span>}
-                  </span>
-                )}
-              </Button>
-            ))}
+            {week.map((d, di) => {
+              const cd = zonedCalendarDate(d, tz);
+              const dKey = dayKey(cd.y, cd.mo, cd.d);
+              return (
+                <Button key={d.toISOString()} type="button" variant="solid" className={style.mCell} data-out={cd.mo !== cursorCal.mo || undefined} data-today={dKey === todayKey || undefined} aria-label={`${d.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: tz })}${onDay[di].length ? `, ${dayEvents(onDay[di].length)}` : ''}`} onClick={() => onDayOpen?.(d)}>
+                  <div className={style.mDate}>{cd.d}</div>
+                  {hiddenPerDay[di] > 0 && <div className={style.mMore}>{more(hiddenPerDay[di])}</div>}
+                  {/* narrow calendars: dots stand in for the bars; the day opens on tap */}
+                  {onDay[di].length > 0 && (
+                    <span className={style.mDots} aria-hidden="true">
+                      {onDay[di].slice(0, MONTH_DOT_CAP).map((p) => (
+                        <span key={p.e.id} className={style.mDayDot} style={{ ['--c' as string]: p.e.accent ?? p.e.color ?? 'var(--control-accent)' }} />
+                      ))}
+                      {onDay[di].length > MONTH_DOT_CAP && <span className={style.mDotsMore}>+{onDay[di].length - MONTH_DOT_CAP}</span>}
+                    </span>
+                  )}
+                </Button>
+              );
+            })}
             {/* event bars overlay the cells; pointer-events fall through empty areas so the day still opens */}
             <div className={style.mBars}>
               {visible.map((p) => {
@@ -321,16 +359,18 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
 };
 
 const Agenda: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?: string; weekdays: string[]; allDayLabel: string; emptyLabel: string; eventLocalTime: CalLabels['eventLocalTime']; locale: string; onSelect?: CalEventSelect }> = ({ cursor, events, today, tz, weekdays, allDayLabel, emptyLabel, eventLocalTime, locale, onSelect }) => {
+  const cursorCal = zonedCalendarDate(cursor, tz);
   const inMonth = events.filter((e) => {
     const k = dayKeyTz(e.start, tz);
-    return k >= dayKey(cursor.getFullYear(), cursor.getMonth() + 1, 1) && k <= dayKey(cursor.getFullYear(), cursor.getMonth() + 1, 31);
+    return k >= dayKey(cursorCal.y, cursorCal.mo, 1) && k <= dayKey(cursorCal.y, cursorCal.mo, 31);
   }).sort((a, b) => a.start.getTime() - b.start.getTime());
-  const groups: { key: string; label: Date; items: CalEventData[] }[] = [];
+  const groups: { key: string; weekday: number; day: number; items: CalEventData[] }[] = [];
   for (const e of inMonth) {
-    const k = dayKeyTz(e.start, tz);
+    const z = zonedCalendarDate(e.start, tz);
+    const k = dayKey(z.y, z.mo, z.d);
     const last = groups[groups.length - 1];
     if (last && last.key === k) last.items.push(e);
-    else groups.push({ key: k, label: startOfDay(e.start), items: [e] });
+    else groups.push({ key: k, weekday: z.weekday, day: z.d, items: [e] });
   }
   if (!groups.length) return <div className={style.empty} role="status">{emptyLabel}</div>;
   const todayKey = dayKeyTz(today, tz);
@@ -341,8 +381,8 @@ const Agenda: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?:
       {groups.map((g) => (
         <div key={g.key} className={style.agDay}>
           <div className={style.agDate} data-today={g.key === todayKey || undefined}>
-            <div className={style.agDow}>{weekdays[g.label.getDay()]}</div>
-            <div className={style.agNum}>{g.label.getDate()}</div>
+            <div className={style.agDow}>{weekdays[g.weekday]}</div>
+            <div className={style.agNum}>{g.day}</div>
           </div>
           <div className={style.agItems}>
             {g.items.map((e) => {
