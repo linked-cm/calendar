@@ -71,9 +71,9 @@ export function minutesIntoDay(date: Date, tz?: string): number {
   return z.hour * 60 + z.minute;
 }
 
-/** "9:00 AM" in the given tz. */
-export function formatTime(date: Date, tz?: string): string {
-  return date.toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+/** "9:00 AM" in the given tz, formatted for the given BCP-47 locale (default 'en-US'). */
+export function formatTime(date: Date, tz?: string, locale = 'en-US'): string {
+  return date.toLocaleTimeString(locale, { timeZone: tz, hour: 'numeric', minute: '2-digit' });
 }
 
 /** "9:00 AM PDT" — time + short zone name, for the cross-timezone heads-up. */

@@ -182,3 +182,64 @@ describe('@_linked/calendar accessibility contract', () => {
     expect(movableNow([before], before, false)).toBe(false);
   });
 });
+
+describe('month bars in the viewer’s time zone', () => {
+  function bars(
+    start: string,
+    end: string,
+    allDay = false,
+    extra: { locale?: string; labels?: React.ComponentProps<typeof Calendar>['labels'] } = {},
+  ) {
+    const html = renderToStaticMarkup(
+      <Calendar
+        events={[{ ...event, start: new Date(start), end: new Date(end), allDay }]}
+        view="month"
+        cursor={new Date('2026-12-15T12:00:00Z')}
+        timeZone="Asia/Makassar"
+        labels={extra.labels ?? labels}
+        locale={extra.locale}
+        onView={() => undefined}
+        onCursor={() => undefined}
+      />,
+    );
+    return [...html.matchAll(/<span class="[^"]*mBarText[^"]*">([^<]+)<\/span>/g)].map((match) => match[1]);
+  }
+
+  it('shows the start time for a meeting crossing local midnight', () => {
+    expect(bars('2026-12-16T15:30:00Z', '2026-12-16T16:30:00Z')).toEqual(['11:30 PM River restoration']);
+  });
+
+  it('uses the continuation label on a new week without repeating the start time', () => {
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:30:00Z')).toEqual([
+      '11:30 PM River restoration', 'River restoration (continued)',
+    ]);
+  });
+
+  it('does not add a continuation for an exclusive midnight end', () => {
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:00:00Z')).toEqual(['11:30 PM River restoration']);
+  });
+
+  it('keeps all-day events free of clock times', () => {
+    expect(bars('2026-12-15T16:00:00Z', '2026-12-17T16:00:00Z', true)).toEqual(['River restoration']);
+  });
+
+  it('formats the start time in the calendar locale', () => {
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:30:00Z', false, { locale: 'de-DE' })).toEqual([
+      '23:30 River restoration', 'River restoration (continued)',
+    ]);
+  });
+
+  it('lets a translation word and order the continuation', () => {
+    const custom = { ...labels, continuedEvent: (title: string) => `Fortsetzung: ${title}` };
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:30:00Z', false, { labels: custom })).toEqual([
+      '11:30 PM River restoration', 'Fortsetzung: River restoration',
+    ]);
+  });
+
+  it('falls back to the default continuation when the label is explicitly undefined', () => {
+    const partial = { ...labels, continuedEvent: undefined };
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:30:00Z', false, { labels: partial })).toEqual([
+      '11:30 PM River restoration', 'River restoration (continued)',
+    ]);
+  });
+});

@@ -13,7 +13,7 @@ their own canonical Shape verbs. The package never becomes an authoritative even
 - Interactive and heading elements compose `@_linked/primitives`; the package does not create competing
   atoms.
 - Calendar-specific CSS seams fall back to the component/type tokens shipped by `@_linked/css`. Host themes
-  may override those seams, but the package does not own a Serve or Create Now palette.
+  may override those seams, but the package does not own any host app's palette.
 - English source copy and stable translation keys live in `src/translations/en.json`. Consumers may pass a
   translated `labels` contract without forking the component or its markup.
 - RFC 5545 recurrence strings are parsed by the BSD-3-Clause `rrule` package behind the bounded

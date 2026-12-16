@@ -38,6 +38,7 @@
         { "key": "calendar.expand", "sourceText": "Expand ↗" },
         { "key": "calendar.close", "sourceText": "Close calendar details" },
         { "key": "calendar.continued", "sourceText": "continued" },
+        { "key": "calendar.continuedEvent", "sourceText": "{title} (continued)", "format": "icu" },
         { "key": "calendar.confirm", "sourceText": "Confirm" },
         { "key": "calendar.interactionHint", "sourceText": "Tap to open · hold or drag to move across days · drag either edge to resize" }
       ]
