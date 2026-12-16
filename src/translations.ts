@@ -53,6 +53,7 @@ export const defaultCalendarText = {
   expand: sourceText('calendar.expand'),
   close: sourceText('calendar.close'),
   continued: sourceText('calendar.continued'),
+  continuedEvent: sourceText('calendar.continuedEvent'),
   confirm: sourceText('calendar.confirm'),
   interactionHint: sourceText('calendar.interactionHint'),
 } as const;
