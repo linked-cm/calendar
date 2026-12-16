@@ -221,7 +221,7 @@ export const Calendar: React.FC<CalendarProps> = ({ events, resources, view, cur
         {loading ? (
           <div className={style.empty} role="status" aria-live="polite">{lab.loading}</div>
         ) : view === 'month' ? (
-          <MonthGrid cursor={cursor} events={events} today={today} tz={timeZone} locale={locale} weekdays={weekdays} more={lab.more} eventLocalTime={lab.eventLocalTime} dayEvents={lab.dayEvents ?? defaultDayEvents} onSelect={onSelect} onDayOpen={(d) => { onCursor(timeZone ? d : startOfDay(d)); onView('day'); }} />
+          <MonthGrid cursor={cursor} events={events} today={today} tz={timeZone} locale={locale} weekdays={weekdays} more={lab.more} continued={lab.continued} eventLocalTime={lab.eventLocalTime} dayEvents={lab.dayEvents ?? defaultDayEvents} onSelect={onSelect} onDayOpen={(d) => { onCursor(timeZone ? d : startOfDay(d)); onView('day'); }} />
         ) : view === 'agenda' ? (
           <Agenda cursor={cursor} events={events} today={today} tz={timeZone} weekdays={weekdays} allDayLabel={lab.allDay} emptyLabel={lab.empty} eventLocalTime={lab.eventLocalTime} locale={locale} onSelect={onSelect} />
         ) : view === 'resource' ? (
@@ -259,7 +259,7 @@ registerPackageExport(Calendar);
 // past the lane cap becomes a per-day "+N more". Day-keys (YYYY-MM-DD, tz-resolved) drive placement.
 const MONTH_LANE_CAP = 4;
 const MONTH_DOT_CAP = 3;
-const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?: string; locale: string; weekdays: string[]; more: (n: number) => string; eventLocalTime: CalLabels['eventLocalTime']; dayEvents: (n: number) => string; onSelect?: CalEventSelect; onDayOpen?: (d: Date) => void }> = ({ cursor, events, today, tz, locale, weekdays, more, eventLocalTime, dayEvents, onSelect, onDayOpen }) => {
+const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; tz?: string; locale: string; weekdays: string[]; more: (n: number) => string; continued: string; eventLocalTime: CalLabels['eventLocalTime']; dayEvents: (n: number) => string; onSelect?: CalEventSelect; onDayOpen?: (d: Date) => void }> = ({ cursor, events, today, tz, locale, weekdays, more, continued, eventLocalTime, dayEvents, onSelect, onDayOpen }) => {
   const days = monthMatrix(cursor, tz);
   const cursorCal = zonedCalendarDate(cursor, tz);
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
@@ -289,7 +289,7 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
             if (s < 0) s = 0;
             if (en < 0) en = 6;
             if (en < s) en = s;
-            return { e, s, en, span: en - s + 1 };
+            return { e, s, en, span: en - s + 1, fromPreviousWeek: sk < wStart };
           })
           .sort((a, b) => a.s - b.s || b.span - a.span || a.e.start.getTime() - b.e.start.getTime());
         const laneEnds: number[] = [];
@@ -332,6 +332,10 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
               {visible.map((p) => {
                 const cross = isCrossTz(p.e.start, p.e.tz, tz);
                 const multi = p.span > 1 || p.e.allDay;
+                // Only the first week owns a timed event's start, regardless of the bar width.
+                const label = p.e.allDay ? p.e.title
+                  : p.fromPreviousWeek ? `${continued} · ${p.e.title}`
+                  : `${formatTime(p.e.start, tz)} ${p.e.title}`;
                 return (
                   <Button
                     key={p.e.id}
@@ -345,7 +349,7 @@ const MonthGrid: React.FC<{ cursor: Date; events: CalEventData[]; today: Date; t
                     title={cross ? `${p.e.title} — ${eventLocalTime(formatTimeZone(p.e.start, p.e.tz))}` : p.e.title}
                   >
                     <span className={style.mDot} />
-                    <span className={style.mBarText}>{multi ? p.e.title : `${formatTime(p.e.start, tz)} ${p.e.title}`}</span>
+                    <span className={style.mBarText}>{label}</span>
                     {p.e.alert && <span className={style.alertDot} data-tone={p.e.alert.tone} title={p.e.alert.label} role="img" aria-label={p.e.alert.label} />}
                   </Button>
                 );

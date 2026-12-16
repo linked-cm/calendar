@@ -182,3 +182,38 @@ describe('@_linked/calendar accessibility contract', () => {
     expect(movableNow([before], before, false)).toBe(false);
   });
 });
+
+describe('month bars in the viewer’s time zone', () => {
+  function bars(start: string, end: string, allDay = false) {
+    const html = renderToStaticMarkup(
+      <Calendar
+        events={[{ ...event, start: new Date(start), end: new Date(end), allDay }]}
+        view="month"
+        cursor={new Date('2026-12-15T12:00:00Z')}
+        timeZone="Asia/Makassar"
+        labels={labels}
+        onView={() => undefined}
+        onCursor={() => undefined}
+      />,
+    );
+    return [...html.matchAll(/<span class="[^"]*mBarText[^"]*">([^<]+)<\/span>/g)].map((match) => match[1]);
+  }
+
+  it('shows the start time for a meeting crossing local midnight', () => {
+    expect(bars('2026-12-16T15:30:00Z', '2026-12-16T16:30:00Z')).toEqual(['11:30 PM River restoration']);
+  });
+
+  it('uses the continuation label on a new week without repeating the start time', () => {
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:30:00Z')).toEqual([
+      '11:30 PM River restoration', 'Continued · River restoration',
+    ]);
+  });
+
+  it('does not add a continuation for an exclusive midnight end', () => {
+    expect(bars('2026-12-19T15:30:00Z', '2026-12-19T16:00:00Z')).toEqual(['11:30 PM River restoration']);
+  });
+
+  it('keeps all-day events free of clock times', () => {
+    expect(bars('2026-12-15T16:00:00Z', '2026-12-17T16:00:00Z', true)).toEqual(['River restoration']);
+  });
+});
