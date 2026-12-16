@@ -1,5 +1,11 @@
 # @linked.cm/calendar
 
+## 0.5.0
+
+### Minor Changes
+
+- [#37](https://github.com/linked-cm/calendar/pull/37) [`922ffbe`](https://github.com/linked-cm/calendar/commit/922ffbe5509f7ec684b40416ee552ed2339adc6c) Thanks [@carlenmy](https://github.com/carlenmy)! - Show the local start time on the first month-view bar of a timed event that crosses midnight, formatted in the calendar's `locale`. Later weeks show the new translatable `labels.continuedEvent` (default "{title} (continued)", key `calendar.continuedEvent`) instead of repeating the start time. All-day events stay free of clock times.
+
 ## 0.4.1
 
 ### Patch Changes
